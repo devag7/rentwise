@@ -6,6 +6,7 @@ import Container from '@/components/ui/Container';
 import { createPublicClient } from '@/utils/supabase/public';
 import { getMarketStats, marketKey, getVerdict, getActiveListingCount } from '@/utils/market';
 import { getHiddenPropertyIds } from '@/utils/reports';
+import { listingPhoto } from '@/utils/display';
 import { CARD_COLUMNS, toProperty, queryActive, getListedAreas } from '@/utils/listings';
 
 export const metadata = {
@@ -75,6 +76,10 @@ export default async function Properties({ searchParams }: { searchParams: Promi
     let listings = ((data || []) as Record<string, unknown>[])
         .map(toProperty)
         .filter(p => !hidden.has(p.property_id));
+    // Default order: flats with real photos first (stable, so still newest-first within each group).
+    if (sort_by === 'newest') {
+        listings = [...listings.filter(p => listingPhoto(p.image_url)), ...listings.filter(p => !listingPhoto(p.image_url))];
+    }
 
     const want = { under: 'UNDER MARKET', over: 'OVER MARKET', at: 'AT MARKET' }[verdict_filter];
     if (want) {

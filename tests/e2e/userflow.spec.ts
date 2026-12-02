@@ -35,7 +35,8 @@ test.describe('RentWise Userflow Tests', () => {
         const heading = page.locator('h1').first();
         await expect(heading).toBeVisible();
 
-        await expect(page.getByRole('link', { name: /Is my rent fair/i })).toBeVisible();
+        await expect(page.getByRole('button', { name: /Find flats/i })).toBeVisible();
+        await expect(page.getByRole('link', { name: /Check if the rent is fair/i })).toBeVisible();
     });
 
     test('Properties page loads and handles empty states', async ({ page }) => {
