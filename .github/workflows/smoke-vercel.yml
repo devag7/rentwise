@@ -1,11 +1,11 @@
 name: Smoke test production
 
 # Runs the read-only e2e suite against the live site:
-#  - after each push to main, once Vercel has the new commit live
-#    (/api/health reports the deployed commit)
+#  - after each push to main, once the Cloudflare Worker has the new commit live
+#    (/api/health reports the deployed commit; see deploy-cloudflare.yml)
 #  - once a day, to catch data or third-party breakage
 #  - on demand
-# (Vercel previews sit behind Vercel login, so only production is tested.)
+# Only production is tested.
 on:
   push:
     branches: [main]
