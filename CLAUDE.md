@@ -23,12 +23,12 @@ E2E against local build: `PLAYWRIGHT_BASE_URL=http://localhost:3000 pnpm run tes
 - Market stats live in Postgres views (`market_stats`, `paid_rent_stats`, `listing_report_counts`); `src/utils/market.ts#getMarketStats` reads them and falls back to computing in JS if the view is missing. Only `is_active` listings count; `src/utils/listings.ts#queryActive` retries without that filter on pre-phase-15 databases.
 - `supabase/functions/` — Deno Edge Functions (sync-nobroker, sync-magicbricks, send-alerts, check-rent), scheduled by pg_cron (`db/migrations/..._phase16_schedules.sql`). Excluded from the Next tsconfig/eslint. Deploy: `supabase/README.md`.
 - Roles: `tenant` and `landlord`, stored in `user_metadata.role`; separate login/register pages per role. Access control is enforced by Supabase RLS policies (see `db/migrations/`), not app code.
-- `scripts/` — legacy Docker scraper pipeline (droplet only). Zero-fake-data policy everywhere: never invent field values (no default BHK/size), never store scraped owner names/phones, never show a verdict/number without ≥3 real comps.
+- `scripts/` — legacy scraper scripts (`pnpm run scrape` still works locally; production syncs run in Edge Functions). Zero-fake-data policy everywhere: never invent field values (no default BHK/size), never store scraped owner names/phones, never show a verdict/number without ≥3 real comps.
 - `src/utils/analytics.ts` — first-party event tracking into `analytics_events` table (RLS: insert-only for clients). Fire-and-forget; must never throw.
 
 ## Deploy
 
-Production is the Cloudflare Worker below. The Vercel project `rentwise` still builds every push (previews, rollback) but no longer serves the domain. `.github/workflows/smoke-vercel.yml` runs the Playwright suite against production after each push to `main` (waits until `/api/health` reports the new commit), daily, and on demand. `indexnow.yml` submits every sitemap URL to IndexNow (Bing etc.) on push to `main` and daily; its key file is `public/<key>.txt`. `deploy.yml` runs CI (lint/typecheck/build); its legacy droplet jobs only run if repo variable `DEPLOY_DROPLET=true`.
+Production is the Cloudflare Worker below. The Vercel project `rentwise` still builds every push (previews, rollback) but no longer serves the domain. `.github/workflows/smoke-vercel.yml` runs the Playwright suite against production after each push to `main` (waits until `/api/health` reports the new commit), daily, and on demand. `indexnow.yml` submits every sitemap URL to IndexNow (Bing etc.) on push to `main` and daily; its key file is `public/<key>.txt`. `deploy.yml` runs CI (lint/typecheck/build). The old DigitalOcean droplet is gone (account closed Dec 2026); its Docker deploy files were removed.
 
 ### Cloudflare Workers (production)
 
