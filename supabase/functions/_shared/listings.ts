@@ -46,6 +46,10 @@ const NOT_A_LOCALITY = /\b(apartments?|residency|residences|homes?|enclave|hospi
 const looksLikeLocality = (s: string) =>
     !/[0-9,()&#;*']/.test(s) && !NOT_A_LOCALITY.test(s) && s.trim().split(/\s+/).length <= 4 && s.trim().length >= 3;
 
+/** "pulkeshi nagar" / "DINNUR" -> "Pulkeshi Nagar" / "Dinnur"; mixed case ("RT Nagar") is kept. */
+const titleCase = (s: string) =>
+    s === s.toLowerCase() || s === s.toUpperCase() ? s.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase()) : s;
+
 /** "Haralur&#40;3.5bhk&#41;" -> "Haralur(3.5bhk)" */
 const decodeEntities = (s: string) =>
     s.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/&amp;/g, '&').replace(/&quot;/g, '"');
@@ -79,6 +83,14 @@ export class AreaIndex {
             // Duplicates (pre-phase-17): keep the oldest, canonical row.
             if (!this.byName.has(norm(a.name))) this.byName.set(norm(a.name), a.area_id);
             this.names.set(a.area_id, a.name);
+        }
+        // Self-heal names scraped in one case ("dinnur") -> "Dinnur". Same key, so no merge needed.
+        for (const [id, name] of this.names) {
+            const fixed = titleCase(name);
+            if (fixed !== name && looksLikeLocality(name)) {
+                const { error: e } = await this.sb.from('areas').update({ name: fixed }).eq('area_id', id);
+                if (!e) this.names.set(id, fixed);
+            }
         }
         // Spelling variants -> real area (phase 21). Optional: older DBs lack the table.
         const aliases = await this.sb.from('area_aliases').select('alias_key, area_id');
@@ -139,7 +151,7 @@ export class AreaIndex {
         if (inside) return inside;
         // A building, landmark or street: file it under the nearest real area.
         if (!looksLikeLocality(locality)) return this.nearest(lat, lng);
-        return locality.trim().replace(/\s+/g, ' ');
+        return titleCase(locality.trim().replace(/\s+/g, ' '));
     }
 
     nameOf(id: number): string | null {
