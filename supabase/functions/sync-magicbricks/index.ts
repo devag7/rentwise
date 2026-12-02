@@ -15,6 +15,7 @@
 import { adminClient, requireServiceRole } from '../_shared/supabase.ts';
 import { json } from '../_shared/cors.ts';
 import { AreaIndex, upsertListings, type ScrapedListing } from '../_shared/listings.ts';
+import { runActor } from '../_shared/apify.ts';
 
 const ACTOR = 'thirdwatch~magicbricks-scraper';
 const MAX_RESULTS = 60;
@@ -132,9 +133,6 @@ Deno.serve(async (req) => {
     const denied = requireServiceRole(req);
     if (denied) return denied;
 
-    const token = Deno.env.get('APIFY_API_TOKEN');
-    if (!token) return json({ error: 'APIFY_API_TOKEN not set' }, 500);
-
     let slotOverride: number | undefined;
     try {
         const b = await req.json();
@@ -144,26 +142,9 @@ Deno.serve(async (req) => {
     }
     const localities = localitiesForSlot(slotOverride);
 
-    let items: ApifyItem[];
-    try {
-        const res = await fetch(
-            `https://api.apify.com/v2/acts/${ACTOR}/run-sync-get-dataset-items?timeout=140`,
-            {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                body: JSON.stringify({ searchMode: 'rent', city: 'Bangalore', localities, maxResults: MAX_RESULTS }),
-                signal: AbortSignal.timeout(145_000),
-            },
-        );
-        if (!res.ok) {
-            const text = await res.text();
-            return json({ error: `Apify ${res.status}`, detail: text.slice(0, 500) }, 502);
-        }
-        const body = await res.json();
-        items = Array.isArray(body) ? body : [];
-    } catch (e) {
-        return json({ error: 'Apify request failed', detail: (e as Error).message }, 502);
-    }
+    const run = await runActor<ApifyItem>(ACTOR, { searchMode: 'rent', city: 'Bangalore', localities, maxResults: MAX_RESULTS });
+    if (!run.ok) return json({ error: run.error, detail: run.detail }, run.status);
+    const items = run.items;
 
     const listings: ScrapedListing[] = [];
     let skipped = 0;
@@ -177,7 +158,7 @@ Deno.serve(async (req) => {
         const sb = adminClient();
         const areas = await AreaIndex.load(sb);
         const r = await upsertListings(sb, listings, areas);
-        const out = { localities, fetched: items.length, inserted: r.inserted, updated: r.updated, skipped: skipped + r.skipped };
+        const out = { localities, apify_key: run.key, fetched: items.length, inserted: r.inserted, updated: r.updated, skipped: skipped + r.skipped };
         console.log('[sync-magicbricks]', JSON.stringify(out));
         return json(out);
     } catch (e) {

@@ -18,6 +18,9 @@ supabase login
 supabase link --project-ref <ref>
 supabase secrets set APIFY_API_TOKEN=... RESEND_API_KEY=... \
   SITE_URL=https://rentwise.devshipit.com
+# optional: a second Apify account's key, used when the first is refused
+# (bad key, or its monthly free credit is used up). Both reset monthly.
+supabase secrets set APIFY_API_TOKEN_BACKUP=...
 # optional: LLM fallback for parsing free text in check-rent
 supabase secrets set ANTHROPIC_API_KEY=...
 supabase functions deploy sync-nobroker sync-magicbricks send-alerts check-rent
