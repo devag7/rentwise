@@ -76,9 +76,14 @@ export default async function Properties({ searchParams }: { searchParams: Promi
     let listings = ((data || []) as Record<string, unknown>[])
         .map(toProperty)
         .filter(p => !hidden.has(p.property_id));
-    // Default order: flats with real photos first (stable, so still newest-first within each group).
+    // Default order (stable, so still newest-first within each group): flats with real
+    // photos first; prices 75%+ away from the market (usually mislabelled) after normal ones.
     if (sort_by === 'newest') {
-        listings = [...listings.filter(p => listingPhoto(p.image_url)), ...listings.filter(p => !listingPhoto(p.image_url))];
+        const rank = (p: (typeof listings)[number]) => {
+            const v = getVerdict(p.rent, marketStats[marketKey(p.area_id, p.property_type)]);
+            return (listingPhoto(p.image_url) ? 0 : 2) + (v && v.percent >= 75 ? 1 : 0);
+        };
+        listings = listings.map((p, i) => ({ p, i, r: rank(p) })).sort((a, b) => a.r - b.r || a.i - b.i).map(x => x.p);
     }
 
     const want = { under: 'UNDER MARKET', over: 'OVER MARKET', at: 'AT MARKET' }[verdict_filter];
