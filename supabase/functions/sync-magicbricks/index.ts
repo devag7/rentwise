@@ -104,9 +104,12 @@ function toListing(item: ApifyItem): ScrapedListing | null {
     const baths = num(item.bathrooms);
     const deposit = num(item.deposit_inr);
     const hasCoords = validCoord(item.latitude, item.longitude);
-    const thumb = (item.images ?? []).find((u) => typeof u === 'string' && u.startsWith('https://')) ?? '';
-    // The actor returns 180px thumbnails; the same photo is served at 470px.
-    const image = thumb.replace('/Photo_h180_w240/', '/Photo_h470_w1080/').replace(/_180_240\.(\w+)$/, '_470_1080.$1');
+    // The actor returns 180px thumbnails; the same photos are served at 470px.
+    const image = [...new Set((item.images ?? [])
+        .filter((u) => typeof u === 'string' && u.startsWith('https://'))
+        .map((u) => u.replace('/Photo_h180_w240/', '/Photo_h470_w1080/').replace(/_180_240\.(\w+)$/, '_470_1080.$1')))]
+        .slice(0, 6)
+        .join(',');
 
     return {
         external_id: `magicbricks-${item.listing_id}`,

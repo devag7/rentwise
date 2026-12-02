@@ -12,7 +12,7 @@
  */
 import { adminClient, requireServiceRole } from '../_shared/supabase.ts';
 import { json } from '../_shared/cors.ts';
-import { AreaIndex, upsertListings, type ScrapedListing } from '../_shared/listings.ts';
+import { AreaIndex, upsertListings, imageLoads, inBatches, type ScrapedListing } from '../_shared/listings.ts';
 import { runActor } from '../_shared/apify.ts';
 
 const ACTOR = 'thirdwatch~nobroker-scraper';
@@ -49,6 +49,7 @@ interface ApifyItem {
     latitude?: number;
     longitude?: number;
     thumbnail?: string;
+    images?: string[];
     url?: string;
 }
 
@@ -71,6 +72,24 @@ function furnishing(f?: string): string | null {
 const validCoord = (lat?: number, lng?: number) =>
     typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng) &&
     lat !== 0 && lng !== 0 && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+
+const MAX_PHOTOS = 6;
+
+/** NoBroker serves each photo at _thumbnail/_medium/_large sizes; the bare name 404s. */
+const largePhoto = (u: string) =>
+    /_(thumbnail|medium|large|original)\.\w+$/.test(u)
+        ? u.replace(/_(thumbnail|medium|large|original)(\.\w+)$/, '_large$2')
+        : u.replace(/(\.\w+)$/, '_large$1');
+
+/** Photo URLs for a listing, comma-separated. The first is checked; the rest share its pattern. */
+async function photosFor(item: ApifyItem): Promise<string> {
+    const all = [...new Set((item.images ?? []).filter((u) => typeof u === 'string' && u.startsWith('https://')).map(largePhoto))];
+    if (all.length && await imageLoads(all[0])) return all.slice(0, MAX_PHOTOS).join(',');
+    // Fall back to the thumbnail (always public), at the larger size when that loads.
+    if (!item.thumbnail) return '';
+    const large = largePhoto(item.thumbnail);
+    return (await imageLoads(large)) ? large : item.thumbnail;
+}
 
 function toListing(item: ApifyItem): ScrapedListing | null {
     if (!item.title || !item.price_inr || !item.url) return null;
@@ -96,9 +115,7 @@ function toListing(item: ApifyItem): ScrapedListing | null {
         deposit: item.deposit_inr && item.deposit_inr > 0 ? Math.round(item.deposit_inr) : null,
         description: item.address || `Property in ${areaName}`,
         source_url: item.url,
-        // NoBroker only serves the assets.nobroker.in "medium" thumbnail publicly;
-        // the images[] array (original size) returns 404.
-        image_url: item.thumbnail || '',
+        image_url: '', // filled with checked photo URLs below
         google_maps_link: hasCoords ? `https://www.google.com/maps?q=${item.latitude},${item.longitude}` : '',
         latitude: hasCoords ? item.latitude! : null,
         longitude: hasCoords ? item.longitude! : null,
@@ -132,11 +149,14 @@ Deno.serve(async (req) => {
 
     const listings: ScrapedListing[] = [];
     let skipped = 0;
+    const withItems: Array<{ l: ScrapedListing; item: ApifyItem }> = [];
     for (const item of items) {
         const l = toListing(item);
-        if (l) listings.push(l);
+        if (l) withItems.push({ l, item });
         else skipped++;
     }
+    await inBatches(withItems, 10, async ({ l, item }) => { l.image_url = await photosFor(item); });
+    for (const { l } of withItems) listings.push(l);
 
     try {
         const sb = adminClient();

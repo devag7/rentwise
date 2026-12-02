@@ -1,11 +1,12 @@
 'use client'
 
 import { useState, useMemo, useSyncExternalStore } from 'react';
-import Map, { Marker, Popup, NavigationControl } from 'react-map-gl/mapbox';
+import Map, { Marker, NavigationControl } from 'react-map-gl/mapbox';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { Property } from '@/components/PropertyCard';
 import Link from 'next/link';
 import { formatINR } from '@/utils/market';
+import { listingPhoto, listingTitle } from '@/utils/display';
 
 interface Props {
     properties: Property[];
@@ -58,6 +59,13 @@ export default function MapboxCluster({ properties }: Props) {
         });
     }, [properties]);
 
+    // Open zoomed to the flats shown, not a fixed city-centre view.
+    const bounds = useMemo((): [[number, number], [number, number]] | null => {
+        if (mapData.length < 2) return null;
+        const lngs = mapData.map(p => p.longitude!), lats = mapData.map(p => p.latitude!);
+        return [[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]];
+    }, [mapData]);
+
     const mapboxToken = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
     const dark = useSyncExternalStore(subscribeScheme, getScheme, () => false);
 
@@ -76,14 +84,13 @@ export default function MapboxCluster({ properties }: Props) {
     }
 
     return (
-        <div className="rw-map relative h-[600px] w-full overflow-hidden rounded-[var(--radius-card)] shadow-card">
+        <div className="rw-map relative h-[calc(100svh-11rem)] min-h-[420px] w-full overflow-hidden rounded-[var(--radius-card)] shadow-card sm:h-[600px]">
             <Map
                 mapboxAccessToken={mapboxToken}
-                initialViewState={{
-                    longitude: 77.6411,
-                    latitude: 12.9783,
-                    zoom: 11
-                }}
+                initialViewState={bounds
+                    ? { bounds, fitBoundsOptions: { padding: 48, maxZoom: 14 } }
+                    : { longitude: mapData[0]?.longitude ?? 77.6411, latitude: mapData[0]?.latitude ?? 12.9783, zoom: 12 }}
+                onClick={() => setSelectedProperty(null)}
                 mapStyle={dark ? 'mapbox://styles/mapbox/dark-v11' : 'mapbox://styles/mapbox/light-v11'}
                 attributionControl={false}
             >
@@ -113,52 +120,42 @@ export default function MapboxCluster({ properties }: Props) {
                     );
                 })}
 
-                {selectedProperty && (
-                    <Popup
-                        longitude={selectedProperty.longitude!}
-                        latitude={selectedProperty.latitude!}
-                        anchor="top"
-                        offset={8}
-                        onClose={() => setSelectedProperty(null)}
-                        closeOnClick={false}
-                        className="rw-map-popup z-50"
-                        maxWidth="280px"
-                    >
-                        <div className="overflow-hidden">
-                            {(selectedProperty.image_url || selectedProperty.image_data) && (
-                                <img
-                                    src={
-                                        selectedProperty.image_url
-                                            ? selectedProperty.image_url.split(',')[0].trim()
-                                            : `data:image/jpeg;base64,${selectedProperty.image_data}`
-                                    }
-                                    alt={`${selectedProperty.property_type} in ${selectedProperty.area_name}`}
-                                    className="h-32 w-full bg-fill object-cover"
-                                    onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                                />
+            </Map>
+
+            {/* Selected flat: a card along the bottom of the map (fits phones, never off-screen). */}
+            {selectedProperty && (() => {
+                const photo = listingPhoto(selectedProperty.image_url);
+                return (
+                    <div className="pop-in absolute inset-x-3 bottom-3 z-10 sm:left-auto sm:right-14 sm:w-80">
+                        <div className="card relative flex overflow-hidden">
+                            {photo && (
+                                <img src={photo} alt="" className="h-auto w-28 shrink-0 bg-fill object-cover" onError={e => { e.currentTarget.style.display = 'none'; }} />
                             )}
-                            <div className="p-4">
+                            <div className="min-w-0 flex-1 p-3.5">
                                 <p className="text-headline num">
                                     {formatINR(selectedProperty.rent)}<span className="text-footnote font-normal text-label-2">/mo</span>
                                 </p>
-                                <h4 className="mt-0.5 truncate text-callout text-label">{selectedProperty.address}</h4>
-                                <p className="text-footnote text-label-2">
+                                <p className="truncate text-callout">{listingTitle(selectedProperty.address, selectedProperty.area_name)}</p>
+                                <p className="truncate text-footnote text-label-2">
                                     {selectedProperty.property_type} · {selectedProperty.area_name}
+                                    {selectedProperty.exact ? '' : ' · approximate location'}
                                 </p>
-                                <p className="mt-1 text-caption text-label-2">
-                                    {selectedProperty.exact ? 'Exact location' : 'Approximate location (area only)'}
-                                </p>
-                                <Link
-                                    href={`/properties/${selectedProperty.property_id}`}
-                                    className="btn btn-primary btn-sm mt-3 w-full"
-                                >
+                                <Link href={`/properties/${selectedProperty.property_id}`} className="btn btn-primary btn-sm mt-2.5 w-full">
                                     View flat
                                 </Link>
                             </div>
+                            <button
+                                type="button"
+                                onClick={() => setSelectedProperty(null)}
+                                aria-label="Close"
+                                className="material absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full text-label"
+                            >
+                                <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+                            </button>
                         </div>
-                    </Popup>
-                )}
-            </Map>
+                    </div>
+                );
+            })()}
 
             {/* Restyle Mapbox's own popup and controls with the design tokens. */}
             <style jsx global>{`

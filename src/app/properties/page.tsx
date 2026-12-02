@@ -138,6 +138,13 @@ export default async function Properties({ searchParams }: { searchParams: Promi
                     <FilterBar areas={areas} />
                 </div>
 
+                {/^\d+$/.test(area_id) && (
+                    <p className="mt-6 text-callout text-label-2">
+                        Not the right flat yet?{' '}
+                        <a href="#alerts" className="link link-chevron">Get emails for new matches</a>
+                    </p>
+                )}
+
                 <PropertiesList properties={shown} total={listings.length} marketStats={marketStats} />
 
                 {hasMore && (
@@ -148,7 +155,11 @@ export default async function Properties({ searchParams }: { searchParams: Promi
                     </div>
                 )}
 
-                <WatchArea areas={areas} />
+                <WatchArea
+                    key={`${area_id}|${property_type}|${max_rent}`}
+                    areas={areas}
+                    initial={{ areaId: /^\d+$/.test(area_id) ? area_id : '', bhk: property_type, maxRent: /^\d+$/.test(max_rent) ? max_rent : '' }}
+                />
             </Container>
         </div>
     );
