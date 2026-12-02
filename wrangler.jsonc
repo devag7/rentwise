@@ -1,0 +1,23 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "rentwise",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "observability": { "enabled": true },
+  "workers_dev": true,
+  "preview_urls": false,
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "rentwise" }],
+  "r2_buckets": [{ "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "rentwise-next-cache" }],
+  "durable_objects": {
+    "bindings": [{ "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DOQueueHandler"] }],
+  // Public values only; NEXT_PUBLIC_* must also be set at build time (.env.production or CI env).
+  "vars": {
+    "NEXT_PUBLIC_SITE_URL": "https://rentwise.devshipit.com",
+    "NEXT_PUBLIC_SUPABASE_URL": "https://mcbrjtujlxiihuxcgsph.supabase.co"
+  },
+  "routes": [{ "pattern": "rentwise.devshipit.com", "custom_domain": true }]
+}

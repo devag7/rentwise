@@ -1,0 +1,58 @@
+name: Deploy to Cloudflare Workers
+
+# Production (rentwise.devshipit.com) runs on the `rentwise` Worker.
+# Needs repo secrets CLOUDFLARE_API_TOKEN (Workers Scripts: Edit,
+# Workers R2 Storage: Edit) and CLOUDFLARE_ACCOUNT_ID, plus the existing
+# NEXT_PUBLIC_* repo variables, which are baked in at build time.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-cloudflare
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      NEXT_PUBLIC_SITE_URL: https://rentwise.devshipit.com
+      NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      NEXT_PUBLIC_MAPBOX_TOKEN: ${{ vars.NEXT_PUBLIC_MAPBOX_TOKEN }}
+    steps:
+      - name: Check Cloudflare credentials
+        id: creds
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning::CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID not set; skipping deploy"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.creds.outputs.ok == 'true'
+      - name: Setup pnpm
+        if: steps.creds.outputs.ok == 'true'
+        uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        if: steps.creds.outputs.ok == 'true'
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        if: steps.creds.outputs.ok == 'true'
+      - name: Build (OpenNext)
+        if: steps.creds.outputs.ok == 'true'
+        run: pnpm exec opennextjs-cloudflare build
+      - name: Deploy
+        if: steps.creds.outputs.ok == 'true'
+        # GIT_COMMIT_SHA lets /api/health report the live commit (the smoke test waits on it).
+        run: pnpm exec opennextjs-cloudflare deploy -- --var "GIT_COMMIT_SHA:${GITHUB_SHA}"
