@@ -48,3 +48,14 @@ export function listingTitle(address: string | null | undefined, areaName: strin
     const kind = KINDS.find(([re]) => re.test(t))?.[1] ?? 'Flat';
     return `${kind} in ${areaName}`;
 }
+
+/** Where a listing lives: 'NoBroker', 'MagicBricks', another portal, or the owner. */
+export function sourceSite(source?: string | null, url?: string | null): string {
+    if (source !== 'scraped') return 'Listed by owner';
+    if (/magicbricks/i.test(url ?? '')) return 'MagicBricks';
+    if (/nobroker/i.test(url ?? '')) return 'NoBroker';
+    return 'Listing portal';
+}
+
+/** MagicBricks' scraper only gives the building's project page, not the flat's own listing. */
+export const isBuildingPage = (url?: string | null) => !!url && /magicbricks\.com\/propertyDetails-pdpid-/.test(url);

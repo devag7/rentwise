@@ -13,7 +13,8 @@ import ShareListing from '@/components/property/ShareListing';
 import ReportListing from '@/components/property/ReportListing';
 import { createPublicClient } from '@/utils/supabase/public';
 import { getMarketStats, marketKey, getVerdict, formatINR } from '@/utils/market';
-import { listingPhoto } from '@/utils/display';
+import { listingPhoto, listingTitle, sourceSite, isBuildingPage } from '@/utils/display';
+import VerdictPill from '@/components/ui/VerdictPill';
 import { CARD_COLUMNS, toProperty, queryActive } from '@/utils/listings';
 import Container from '@/components/ui/Container';
 
@@ -119,9 +120,21 @@ export default async function PropertyDetails({ params }: { params: Promise<{ id
     ];
 
     const photoAlt = `${property.property_type || 'Flat'} in ${property.area_name}`;
+    const shortTitle = listingTitle(property.address, property.area_name);
+    const site = sourceSite(property.source, property.source_url);
+    const summary = [
+        property.property_type,
+        property.size ? `${property.size} sq ft` : null,
+        property.furnishing_status,
+        `${property.area_name}, Bangalore`,
+    ].filter(Boolean).join(' · ');
+    // Main action: the portal listing for scraped flats, the contact card for owner listings.
+    const cta = property.source === 'scraped' && property.source_url
+        ? { href: property.source_url as string, label: isBuildingPage(property.source_url) ? 'See building' : `Open on ${site}`, external: true }
+        : { href: '#contact', label: 'Contact owner', external: false };
 
     return (
-        <div className="pt-28 pb-24 sm:pt-32">
+        <div className="pt-28 pb-32 sm:pt-32 lg:pb-24">
             <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
 
             <Container>
@@ -141,12 +154,15 @@ export default async function PropertyDetails({ params }: { params: Promise<{ id
 
                 <header className="flex flex-wrap items-start justify-between gap-4">
                     <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                            <span className="chip">{property.property_type || 'Flat'}</span>
-                            <span className="chip">{property.source === 'scraped' ? 'From a listing portal' : 'Listed by owner'}</span>
+                        <span className="chip">{site === 'Listed by owner' ? site : `On ${site}`}</span>
+                        <h1 className="mt-3 text-title-1 text-balance break-words">{shortTitle}</h1>
+                        <p className="mt-2 text-callout text-label-2">{summary}</p>
+                        <div className="mt-4 flex flex-wrap items-center gap-3">
+                            <p className="text-title-2 num">
+                                {formatINR(property.rent)}<span className="text-callout font-normal text-label-2">/mo</span>
+                            </p>
+                            {verdict && <VerdictPill verdict={verdict} />}
                         </div>
-                        <h1 className="mt-3 text-title-1 text-balance break-words">{property.address}</h1>
-                        <p className="mt-2 text-callout text-label-2">{property.area_name}, Bangalore</p>
                     </div>
                     <ShareListing
                         propertyId={property.property_id}
@@ -228,7 +244,7 @@ export default async function PropertyDetails({ params }: { params: Promise<{ id
                         <ReportListing propertyId={property.property_id} />
                     </div>
 
-                    <aside className="flex w-full flex-col gap-5" aria-label="Rent and contact">
+                    <aside id="contact" className="flex w-full scroll-mt-24 flex-col gap-5" aria-label="Rent and contact">
                         <ApplicationCard
                             property_id={property.property_id}
                             landlord_id={(property.landlord_id as string) || null}
@@ -262,6 +278,25 @@ export default async function PropertyDetails({ params }: { params: Promise<{ id
                     </section>
                 )}
             </Container>
+
+            {/* Phones: price and the main action stay in reach. */}
+            <div className="material fixed inset-x-0 bottom-0 z-40 border-t border-separator pb-[env(safe-area-inset-bottom)] lg:hidden">
+                <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3">
+                    <div className="min-w-0">
+                        <p className="text-headline num">{formatINR(property.rent)}<span className="text-footnote font-normal text-label-2">/mo</span></p>
+                        <p className="truncate text-caption text-label-2">
+                            {verdict ? (verdict.label === 'AT MARKET' ? 'At market' : `${verdict.percent}% ${verdict.label === 'UNDER MARKET' ? 'under' : 'over'} market`) : property.area_name}
+                        </p>
+                    </div>
+                    {cta.external ? (
+                        <a href={cta.href} target="_blank" rel="noopener noreferrer nofollow" className="btn btn-primary btn-sm shrink-0 px-5">
+                            {cta.label}<span className="sr-only"> (opens in a new tab)</span>
+                        </a>
+                    ) : (
+                        <a href={cta.href} className="btn btn-primary btn-sm shrink-0 px-5">{cta.label}</a>
+                    )}
+                </div>
+            </div>
         </div>
     );
 }

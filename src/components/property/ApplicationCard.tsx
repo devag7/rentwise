@@ -9,6 +9,7 @@ import { track } from '@/utils/analytics';
 import { formatINR, type Verdict } from '@/utils/market';
 import MarketBar from '@/components/ui/MarketBar';
 import VerdictPill from '@/components/ui/VerdictPill';
+import { isBuildingPage } from '@/utils/display';
 
 interface Props {
     property_id: number;
@@ -25,8 +26,7 @@ interface Props {
 const MAX_KYC_BYTES = 2 * 1024 * 1024;
 
 export default function ApplicationCard({ property_id, landlord_id, rent, landlord_phone, verdict, p25, p75, source, source_url }: Props) {
-    // MagicBricks' scraper only gives the building's project page, not the flat's own listing.
-    const buildingPage = !!source_url && /magicbricks\.com\/propertyDetails-pdpid-/.test(source_url);
+    const buildingPage = isBuildingPage(source_url);
     const { user, role } = useAppContext();
     const [isApplying, setIsApplying] = useState(false);
     const [isModalOpen, setIsModalOpen] = useState(false);

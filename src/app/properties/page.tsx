@@ -107,9 +107,14 @@ export default async function Properties({ searchParams }: { searchParams: Promi
                     <p className="mt-3 text-lead text-label-2 text-balance">
                         Every rent is compared with real flats of the same size in the same area.
                     </p>
+                    {/* Phones: one line instead of the stat cards. */}
+                    <p className="mt-3 text-footnote text-label-2 num sm:hidden">
+                        {totalActive.toLocaleString('en-IN')} live ·{' '}
+                        <span className="font-semibold text-good">{underMarketNow.toLocaleString('en-IN')} under market</span> here
+                    </p>
                 </header>
 
-                <dl className="card mt-8 grid grid-cols-3 divide-x divide-separator">
+                <dl className="card mt-8 hidden grid-cols-3 divide-x divide-separator sm:grid">
                     <div className="min-w-0 px-4 py-4 sm:px-6 sm:py-5">
                         <dt className="text-footnote text-label-2">Live listings</dt>
                         <dd className="mt-1 text-title-2 num">{totalActive.toLocaleString('en-IN')}</dd>
@@ -124,7 +129,7 @@ export default async function Properties({ searchParams }: { searchParams: Promi
                     </div>
                 </dl>
 
-                <div className="mt-8">
+                <div className="mt-6 sm:mt-8">
                     <FilterBar areas={areas} />
                 </div>
 
