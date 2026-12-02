@@ -7,7 +7,7 @@ import { MarketStat, getVerdict, formatINR } from '@/utils/market';
 import { useAppContext } from '@/components/providers/AppContext';
 import { loadSavedIds, setSaved } from '@/utils/favorites';
 import VerdictPill from '@/components/ui/VerdictPill';
-import { listingPhoto, listingTitle } from '@/utils/display';
+import { listingPhoto, listingTitle, sourceSite } from '@/utils/display';
 
 export interface Property {
     property_id: number;
@@ -74,9 +74,7 @@ export default function PropertyCard({
     const image = photoFailed ? null : listingPhoto(property.image_url);
     const href = `/properties/${property.property_id}`;
     const title = listingTitle(property.address, property.area_name);
-    const site = property.source !== 'scraped'
-        ? 'Listed by owner'
-        : /magicbricks/i.test(property.source_url ?? '') ? 'MagicBricks' : /nobroker/i.test(property.source_url ?? '') ? 'NoBroker' : 'Listing portal';
+    const site = sourceSite(property.source, property.source_url);
     const below = verdict?.label === 'UNDER MARKET' ? verdict.median - property.rent : 0;
 
     return (
