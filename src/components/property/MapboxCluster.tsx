@@ -1,8 +1,8 @@
 'use client'
 
 import { useState, useMemo, useSyncExternalStore } from 'react';
-import Map, { Marker, NavigationControl } from 'react-map-gl/mapbox';
-import 'mapbox-gl/dist/mapbox-gl.css';
+import Map, { Marker, NavigationControl } from 'react-map-gl/maplibre';
+import 'maplibre-gl/dist/maplibre-gl.css';
 import { Property } from '@/components/PropertyCard';
 import Link from 'next/link';
 import { formatINR } from '@/utils/market';
@@ -66,18 +66,18 @@ export default function MapboxCluster({ properties }: Props) {
         return [[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]];
     }, [mapData]);
 
-    const mapboxToken = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
     const dark = useSyncExternalStore(subscribeScheme, getScheme, () => false);
 
-    if (!mapboxToken) {
+    // OpenFreeMap: free OpenStreetMap vector tiles, no API key.
+    if (mapData.length === 0) {
         return (
             <div className="flex min-h-[500px] w-full flex-col items-center justify-center rounded-[var(--radius-panel)] bg-surface-2 p-8 text-center">
                 <svg xmlns="http://www.w3.org/2000/svg" className="mb-4 h-10 w-10 text-label-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6} aria-hidden="true">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
                 </svg>
-                <h3 className="text-title-3">The map isn&apos;t available right now</h3>
+                <h3 className="text-title-3">No flats to show on the map</h3>
                 <p className="mt-2 max-w-md text-label-2">
-                    Switch back to the grid to see every flat in these results.
+                    Try fewer filters to see more flats.
                 </p>
             </div>
         );
@@ -86,12 +86,11 @@ export default function MapboxCluster({ properties }: Props) {
     return (
         <div className="rw-map relative h-[calc(100svh-11rem)] min-h-[420px] w-full overflow-hidden rounded-[var(--radius-card)] shadow-card sm:h-[600px]">
             <Map
-                mapboxAccessToken={mapboxToken}
                 initialViewState={bounds
                     ? { bounds, fitBoundsOptions: { padding: 48, maxZoom: 14 } }
                     : { longitude: mapData[0]?.longitude ?? 77.6411, latitude: mapData[0]?.latitude ?? 12.9783, zoom: 12 }}
                 onClick={() => setSelectedProperty(null)}
-                mapStyle={dark ? 'mapbox://styles/mapbox/dark-v11' : 'mapbox://styles/mapbox/light-v11'}
+                mapStyle={dark ? 'https://tiles.openfreemap.org/styles/dark' : 'https://tiles.openfreemap.org/styles/positron'}
                 attributionControl={false}
             >
                 <NavigationControl position="bottom-right" />
@@ -157,43 +156,15 @@ export default function MapboxCluster({ properties }: Props) {
                 );
             })()}
 
-            {/* Restyle Mapbox's own popup and controls with the design tokens. */}
+            {/* Map controls in the design tokens. */}
             <style jsx global>{`
-                .rw-map-popup .mapboxgl-popup-content {
-                    background: var(--surface-3) !important;
-                    color: var(--label);
-                    padding: 0 !important;
-                    border-radius: var(--radius-card) !important;
-                    box-shadow: var(--shadow-raised) !important;
-                    overflow: hidden;
-                    font-family: var(--font-sans);
-                }
-                .rw-map-popup .mapboxgl-popup-tip {
-                    display: none !important;
-                }
-                .rw-map-popup .mapboxgl-popup-close-button {
-                    background: var(--material);
-                    -webkit-backdrop-filter: saturate(180%) blur(20px);
-                    backdrop-filter: saturate(180%) blur(20px);
-                    color: var(--label);
-                    right: 8px;
-                    top: 8px;
-                    width: 28px;
-                    height: 28px;
-                    border-radius: 9999px;
-                    font-size: 18px;
-                    line-height: 1;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                }
-                .rw-map .mapboxgl-ctrl-group {
+                .rw-map .maplibregl-ctrl-group {
                     background: var(--surface-3);
                     border-radius: var(--radius-control);
                     box-shadow: var(--shadow-card);
                     overflow: hidden;
                 }
-                .rw-map .mapboxgl-ctrl-group button + button {
+                .rw-map .maplibregl-ctrl-group button + button {
                     border-top-color: var(--separator);
                 }
             `}</style>
