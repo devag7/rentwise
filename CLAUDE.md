@@ -30,6 +30,10 @@ E2E against local build: `PLAYWRIGHT_BASE_URL=http://localhost:3000 pnpm run tes
 
 Vercel project `rentwise` (Git-connected) deploys every push; `main` → production at rentwise.devshipit.com (Cloudflare DNS CNAME → Vercel). Env vars live in Vercel. `.github/workflows/smoke-vercel.yml` runs the Playwright suite against production after each push to `main` (waits until `/api/health` reports the new commit), daily, and on demand. `indexnow.yml` submits every sitemap URL to IndexNow (Bing etc.) on push to `main` and daily; its key file is `public/<key>.txt`. `deploy.yml` runs CI (lint/typecheck/build); its legacy droplet jobs only run if repo variable `DEPLOY_DROPLET=true`.
 
+### Cloudflare Workers (migration in progress)
+
+`pnpm run build:cf` builds the app for Cloudflare Workers with OpenNext (`open-next.config.ts`, `wrangler.jsonc`): ISR pages are cached in R2 (`rentwise-next-cache`) and revalidated through a Durable Object queue. `pnpm run preview:cf` runs it locally; `pnpm run deploy:cf` deploys to workers.dev. `NEXT_PUBLIC_*` values must be in the environment at build time; set `NEXT_PUBLIC_SUPABASE_ANON_KEY` as a Worker variable too. The custom domain moves from Vercel at cutover (see the commented `routes` in `wrangler.jsonc`). OpenNext needs Next >= 16.4.5.
+
 ## Constraints
 
 - ESLint is pinned to v9: `eslint-plugin-react` (via eslint-config-next) breaks on ESLint 10.

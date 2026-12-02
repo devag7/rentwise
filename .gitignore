@@ -45,3 +45,8 @@ next-env.d.ts
 # Local AI tool configs
 .serena/
 !.env.example
+
+# Cloudflare (OpenNext)
+.open-next/
+.wrangler/
+.dev.vars

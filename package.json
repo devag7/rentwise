@@ -9,7 +9,10 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "build:cf": "opennextjs-cloudflare build",
+    "preview:cf": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "deploy:cf": "opennextjs-cloudflare build && opennextjs-cloudflare deploy"
   },
   "dependencies": {
     "@supabase/ssr": "^0.10.3",
@@ -24,7 +27,7 @@
     "framer-motion": "^12.40.0",
     "jspdf": "^4.2.1",
     "maplibre-gl": "^5.24.1",
-    "next": "^16.2.6",
+    "next": "^16.4.6",
     "node-cron": "^4.2.1",
     "react": "19.2.6",
     "react-dom": "19.2.6",
@@ -35,6 +38,7 @@
     "tsx": "^4.22.3"
   },
   "devDependencies": {
+    "@opennextjs/cloudflare": "1.20.19",
     "@playwright/test": "^1.60.0",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^25",
@@ -42,10 +46,11 @@
     "@types/react-dom": "^19",
     "babel-plugin-react-compiler": "1.0.0",
     "eslint": "^9.39.4",
-    "eslint-config-next": "16.2.6",
+    "eslint-config-next": "16.4.6",
     "playwright": "^1.60.0",
     "tailwindcss": "^4",
-    "typescript": "6.0.3"
+    "typescript": "6.0.3",
+    "wrangler": "^4.170.0"
   },
   "packageManager": "pnpm@10.34.9",
   "pnpm": {

@@ -34,7 +34,7 @@ export async function GET() {
         {
             status: 'ok',
             // Git commit of this deployment (Vercel system env); lets CI wait for a deploy to go live.
-            commit: process.env.VERCEL_GIT_COMMIT_SHA ?? null,
+            commit: process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.GIT_COMMIT_SHA ?? null,
             listings: await listingFreshness(),
             uptime: process.uptime(),
             timestamp: new Date().toISOString(),
