@@ -36,12 +36,11 @@ export default function PhotoGallery({ photos, alt }: { photos: string[]; alt: s
                 )}
             </div>
             {visible.length > 1 && (
-                <div className="flex gap-2 overflow-x-auto pb-1" role="list" aria-label="Photos">
+                <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Photos">
                     {visible.map(p => (
                         <button
                             key={p.src}
                             type="button"
-                            role="listitem"
                             onClick={() => setCurrent(p.i)}
                             aria-label={`Show photo ${p.i + 1}`}
                             aria-current={p.i === main.i}
