@@ -13,6 +13,7 @@ import ShareListing from '@/components/property/ShareListing';
 import ReportListing from '@/components/property/ReportListing';
 import { createPublicClient } from '@/utils/supabase/public';
 import { getMarketStats, marketKey, getVerdict, formatINR } from '@/utils/market';
+import { listingPhoto } from '@/utils/display';
 import { CARD_COLUMNS, toProperty, queryActive } from '@/utils/listings';
 import Container from '@/components/ui/Container';
 
@@ -81,7 +82,7 @@ export default async function PropertyDetails({ params }: { params: Promise<{ id
         : undefined;
 
     const images: string[] = property.image_url
-        ? property.image_url.split(',').map((u: string) => u.trim()).filter(Boolean)
+        ? property.image_url.split(',').map((u: string) => listingPhoto(u)).filter((u: string | null): u is string => !!u)
         : [];
     const similar = ((similarData || []) as Record<string, unknown>[]).map(toProperty);
     const isActive = property.is_active !== false;

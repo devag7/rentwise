@@ -25,6 +25,8 @@ interface Props {
 const MAX_KYC_BYTES = 2 * 1024 * 1024;
 
 export default function ApplicationCard({ property_id, landlord_id, rent, landlord_phone, verdict, p25, p75, source, source_url }: Props) {
+    // MagicBricks' scraper only gives the building's project page, not the flat's own listing.
+    const buildingPage = !!source_url && /magicbricks\.com\/propertyDetails-pdpid-/.test(source_url);
     const { user, role } = useAppContext();
     const [isApplying, setIsApplying] = useState(false);
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -132,7 +134,9 @@ export default function ApplicationCard({ property_id, landlord_id, rent, landlo
                 {source === 'scraped' ? (
                     <>
                         <p className="text-footnote text-label-2">
-                            This flat is listed on another site. Contact the owner and book visits there.
+                            {buildingPage
+                                ? 'This flat is listed on MagicBricks. Its link opens the building’s page there, where you can see the flats on offer and contact the owner.'
+                                : 'This flat is listed on another site. Contact the owner and book visits there.'}
                         </p>
                         {source_url && (
                             <a
@@ -142,7 +146,7 @@ export default function ApplicationCard({ property_id, landlord_id, rent, landlo
                                 onClick={() => track('source_clicked', { property_id })}
                                 className="btn btn-primary w-full"
                             >
-                                View original listing
+                                {buildingPage ? 'See this building on MagicBricks' : 'View original listing'}
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="h-4 w-4" aria-hidden="true">
                                     <path strokeLinecap="round" strokeLinejoin="round" d="M7 17L17 7M9 7h8v8" />
                                 </svg>

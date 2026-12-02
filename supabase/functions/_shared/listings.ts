@@ -40,13 +40,26 @@ const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 /** City-level names are not a market; never file listings under them. */
 const CITY_NAMES = new Set(['bangalore', 'bengaluru', 'bangaloreurban', 'bengaluruurban']);
 
-/** Scraped "locality" fields are sometimes street addresses or landmarks. */
-const looksLikeLocality = (s: string) => !/[0-9,]/.test(s) && s.trim().split(/\s+/).length <= 4 && s.trim().length >= 3;
+/** Scraped "locality" fields are sometimes street addresses, buildings or landmarks.
+ *  Mirrors public.is_locality_name (phase 21). */
+const NOT_A_LOCALITY = /\b(apartments?|residency|residences|homes?|enclave|hospital|bank|college|nursing|school|bakery|cent(er|re)|tiffen|tiffin|theat(re|er)|road|rd|cross|main|block|temple|villa|heights|towers?|nivas|shelter|serene|interiors|clinic|fitness|station|signal|phase|sector|stage|gate|junction|building|house|flat|bhk|only|near)\b/i;
+const looksLikeLocality = (s: string) =>
+    !/[0-9,()&#;*']/.test(s) && !NOT_A_LOCALITY.test(s) && s.trim().split(/\s+/).length <= 4 && s.trim().length >= 3;
+
+/** "Haralur&#40;3.5bhk&#41;" -> "Haralur(3.5bhk)" */
+const decodeEntities = (s: string) =>
+    s.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/&amp;/g, '&').replace(/&quot;/g, '"');
+
+/** Squared distance in degrees, longitude scaled for Bangalore's latitude. */
+const dist2 = (lat1: number, lng1: number, lat2: number, lng2: number) =>
+    (lat1 - lat2) ** 2 + ((lng1 - lng2) * Math.cos((lat1 * Math.PI) / 180)) ** 2;
+const MAX_KM = 3;
 
 /** All areas loaded once; missing ones are inserted in bulk. Case-insensitive. */
 export class AreaIndex {
     private byName = new Map<string, number>();
     private names = new Map<number, string>();
+    private centroids: Array<{ area_id: number; latitude: number; longitude: number }> = [];
 
     private constructor(private sb: SupabaseClient) {}
 
@@ -67,6 +80,24 @@ export class AreaIndex {
             if (!this.byName.has(norm(a.name))) this.byName.set(norm(a.name), a.area_id);
             this.names.set(a.area_id, a.name);
         }
+        // Spelling variants -> real area (phase 21). Optional: older DBs lack the table.
+        const aliases = await this.sb.from('area_aliases').select('alias_key, area_id');
+        for (const a of (aliases.data ?? []) as Array<{ alias_key: string; area_id: number }>) {
+            if (this.names.has(a.area_id)) this.byName.set(a.alias_key, a.area_id);
+        }
+        const cents = await this.sb.from('area_centroids').select('area_id, latitude, longitude');
+        this.centroids = ((cents.data ?? []) as typeof this.centroids).filter((c) => this.names.has(c.area_id));
+    }
+
+    /** Real area whose listings centre lies within 3 km of a point. */
+    nearest(lat: number | null | undefined, lng: number | null | undefined): string | null {
+        if (lat == null || lng == null) return null;
+        let best: { id: number; d: number } | null = null;
+        for (const c of this.centroids) {
+            const d = dist2(lat, lng, c.latitude, c.longitude);
+            if (!best || d < best.d) best = { id: c.area_id, d };
+        }
+        return best && best.d < (MAX_KM / 111) ** 2 ? this.names.get(best.id) ?? null : null;
     }
 
     get(name: string): number | null {
@@ -88,16 +119,27 @@ export class AreaIndex {
      * `title` is the listing title ("2 BHK Flat for Rent In Hongasandra"): when the
      * locality is only the city name, the area after "for Rent In" is used instead.
      */
-    resolve(locality: string, address?: string | null, title?: string | null): string | null {
+    resolve(
+        locality: string,
+        address?: string | null,
+        title?: string | null,
+        lat?: number | null,
+        lng?: number | null,
+    ): string | null {
+        locality = decodeEntities(locality);
         if (CITY_NAMES.has(norm(locality))) {
             const fromTitle = title?.match(/\bfor\s+rent\s+in\s+(.+?)\s*$/i)?.[1];
-            return fromTitle && !CITY_NAMES.has(norm(fromTitle)) ? this.resolve(fromTitle, address) : null;
+            return fromTitle && !CITY_NAMES.has(norm(fromTitle))
+                ? this.resolve(fromTitle, address, null, lat, lng)
+                : this.nearest(lat, lng);
         }
         const known = this.get(locality);
         if (known != null) return this.names.get(known) ?? null;
         const inside = this.findIn(`${locality} ${address ?? ''}`);
         if (inside) return inside;
-        return looksLikeLocality(locality) ? locality.trim().replace(/\s+/g, ' ') : null;
+        // A building, landmark or street: file it under the nearest real area.
+        if (!looksLikeLocality(locality)) return this.nearest(lat, lng);
+        return locality.trim().replace(/\s+/g, ' ');
     }
 
     nameOf(id: number): string | null {
@@ -158,7 +200,8 @@ export async function upsertListings(
     // Map scraped localities onto canonical areas; skip ones that can't be placed
     // (street addresses with no known locality inside) instead of creating junk areas.
     for (const r of rows) {
-        const resolved = areas.resolve(r.area_name, r.description, r.address);
+        // The scrapers put the street address in `description` and the listing title in `address`.
+        const resolved = areas.resolve(r.area_name, r.description, r.address, r.latitude, r.longitude);
         r.area_name = resolved ?? '';
     }
     await areas.ensure(rows.map((r) => r.area_name).filter(Boolean));

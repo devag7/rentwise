@@ -7,6 +7,7 @@ import { MarketStat, getVerdict, formatINR } from '@/utils/market';
 import { useAppContext } from '@/components/providers/AppContext';
 import { loadSavedIds, setSaved } from '@/utils/favorites';
 import VerdictPill from '@/components/ui/VerdictPill';
+import { listingPhoto, listingTitle } from '@/utils/display';
 
 export interface Property {
     property_id: number;
@@ -46,6 +47,7 @@ export default function PropertyCard({
 }) {
     const { user, role } = useAppContext();
     const [isSaved, setIsSaved] = useState(false);
+    const [photoFailed, setPhotoFailed] = useState(false);
 
     useEffect(() => {
         if (!user || role !== 'tenant') return;
@@ -69,8 +71,13 @@ export default function PropertyCard({
 
     // Comps-based verdict only. No comps → no verdict (never a guessed number).
     const verdict = getVerdict(property.rent, marketStat);
-    const image = property.image_url?.split(',')[0]?.trim();
+    const image = photoFailed ? null : listingPhoto(property.image_url);
     const href = `/properties/${property.property_id}`;
+    const title = listingTitle(property.address, property.area_name);
+    const site = property.source !== 'scraped'
+        ? 'Listed by owner'
+        : /magicbricks/i.test(property.source_url ?? '') ? 'MagicBricks' : /nobroker/i.test(property.source_url ?? '') ? 'NoBroker' : 'Listing portal';
+    const below = verdict?.label === 'UNDER MARKET' ? verdict.median - property.rent : 0;
 
     return (
         <article className="property-card card pressable group relative flex h-full flex-col overflow-hidden">
@@ -84,10 +91,15 @@ export default function PropertyCard({
                         loading={priority ? 'eager' : 'lazy'}
                         fetchPriority={priority ? 'high' : 'auto'}
                         decoding="async"
-                        onError={e => { e.currentTarget.style.display = 'none'; }}
+                        onError={() => setPhotoFailed(true)}
                     />
                 ) : (
-                    <div className="flex h-full w-full items-center justify-center text-footnote text-label-3">No photo</div>
+                    <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-fill to-surface-2 text-label-3">
+                        <svg aria-hidden width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinejoin="round">
+                            <path d="M3.5 10.5 12 3.5l8.5 7V20.5h-6v-6.5h-5v6.5h-6z" />
+                        </svg>
+                        <span className="text-caption">No photos on {site === 'Listed by owner' ? 'this listing' : site}</span>
+                    </div>
                 )}
                 <span className="material absolute left-3 top-3 rounded-full px-2.5 py-1 text-caption font-semibold text-label">
                     {property.property_type || 'Flat'}
@@ -108,10 +120,11 @@ export default function PropertyCard({
             <div className="flex flex-grow flex-col p-5">
                 <div className="flex items-start justify-between gap-3">
                     <Link href={href} className="min-w-0 after:absolute after:inset-0 after:content-['']">
-                        <h3 className="text-headline line-clamp-1">{property.address}</h3>
-                        <p className="mt-0.5 text-footnote text-label-2">
+                        <h3 className="text-headline line-clamp-1" title={property.address}>{title}</h3>
+                        <p className="mt-0.5 line-clamp-1 text-footnote text-label-2">
                             {property.area_name}
                             {property.size ? <span className="num"> · {property.size} sq ft</span> : null}
+                            {property.furnishing_status ? <> · {property.furnishing_status}</> : null}
                         </p>
                     </Link>
                 </div>
@@ -127,8 +140,12 @@ export default function PropertyCard({
                     )}
                 </div>
                 <p className="mt-2 flex items-center justify-between gap-2 text-caption text-label-2">
-                    <span>{property.source === 'scraped' ? 'From a listing portal' : 'Listed by owner'}</span>
-                    {verdict && <span className="num">Median {formatINR(verdict.median)} · {verdict.count} flats</span>}
+                    <span>{site}</span>
+                    {below > 0 ? (
+                        <span className="num font-semibold text-good">{formatINR(below)} below typical</span>
+                    ) : verdict ? (
+                        <span className="num">Typical {formatINR(verdict.median)} · {verdict.count} flats</span>
+                    ) : null}
                 </p>
             </div>
         </article>
