@@ -302,3 +302,18 @@ export async function upsertListings(
 export function upsertListing(sb: SupabaseClient, listing: ScrapedListing, areas: AreaIndex): Promise<UpsertResult> {
     return upsertListings(sb, [listing], areas);
 }
+
+/** True when an image URL loads (HEAD 200 with an image content type). */
+export async function imageLoads(url: string): Promise<boolean> {
+    try {
+        const r = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(5000) });
+        return r.ok && (r.headers.get('content-type') ?? 'image/').startsWith('image/');
+    } catch {
+        return false;
+    }
+}
+
+/** Runs `fn` over items, `size` at a time. */
+export async function inBatches<T>(items: T[], size: number, fn: (item: T) => Promise<void>): Promise<void> {
+    for (let i = 0; i < items.length; i += size) await Promise.all(items.slice(i, i + size).map(fn));
+}

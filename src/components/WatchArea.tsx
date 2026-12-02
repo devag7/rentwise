@@ -15,12 +15,20 @@ interface Area {
  * Stores the intent in area_watches (insert-only RLS); alert emails ship
  * when the mailer lands (SCALE_PLAN Phase 2).
  */
-export default function WatchArea({ areas }: { areas: Area[] }) {
+export default function WatchArea({
+    areas,
+    initial,
+}: {
+    areas: Area[];
+    /** The search being viewed, so the alert matches it without retyping. */
+    initial?: { areaId?: string; maxRent?: string; bhk?: string };
+}) {
     const supabase = createClient();
     const [email, setEmail] = useState('');
-    const [areaId, setAreaId] = useState('');
-    const [maxRent, setMaxRent] = useState('');
-    const [bhk, setBhk] = useState('');
+    const [areaId, setAreaId] = useState(initial?.areaId ?? '');
+    const [maxRent, setMaxRent] = useState(initial?.maxRent ?? '');
+    const [bhk, setBhk] = useState(initial?.bhk ?? '');
+    const searching = !!initial?.areaId;
     const [submitting, setSubmitting] = useState(false);
     const [done, setDone] = useState(false);
 
@@ -64,11 +72,12 @@ export default function WatchArea({ areas }: { areas: Area[] }) {
     }
 
     return (
-        <div className="card mt-16 p-6 sm:p-8">
-            <h3 className="text-title-3">Watch an area</h3>
+        <div id="alerts" className="card mt-16 scroll-mt-24 p-6 sm:p-8">
+            <h3 className="text-title-3">{searching ? 'Get emails for this search' : 'Watch an area'}</h3>
             <p className="mt-2 max-w-xl text-callout text-label-2">
-                No account needed. Tell us where you&apos;re looking and we&apos;ll email you when
-                matching flats appear — one email a day at most.
+                {searching
+                    ? 'No account needed. We’ll email you when new flats match the area, size and budget below — one email a day at most.'
+                    : 'No account needed. Tell us where you’re looking and we’ll email you when matching flats appear — one email a day at most.'}
             </p>
 
             <form onSubmit={handleSubmit} className="mt-6 grid grid-cols-1 items-end gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -124,6 +133,7 @@ export default function WatchArea({ areas }: { areas: Area[] }) {
                         <option value="1BHK">1BHK</option>
                         <option value="2BHK">2BHK</option>
                         <option value="3BHK">3BHK</option>
+                        <option value="4BHK">4BHK</option>
                     </select>
                 </div>
                 <button
@@ -131,7 +141,7 @@ export default function WatchArea({ areas }: { areas: Area[] }) {
                     disabled={submitting}
                     className="btn btn-secondary sm:col-span-2 lg:col-span-5 lg:justify-self-start"
                 >
-                    {submitting ? 'Saving…' : 'Watch this area'}
+                    {submitting ? 'Saving…' : searching ? 'Email me new matches' : 'Watch this area'}
                 </button>
             </form>
             <p className="mt-4 text-footnote text-label-2">

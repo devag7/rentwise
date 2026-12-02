@@ -1,11 +1,12 @@
 'use client'
 
 import { useState, useMemo, useSyncExternalStore } from 'react';
-import Map, { Marker, Popup, NavigationControl } from 'react-map-gl/mapbox';
-import 'mapbox-gl/dist/mapbox-gl.css';
+import Map, { Marker, NavigationControl } from 'react-map-gl/maplibre';
+import 'maplibre-gl/dist/maplibre-gl.css';
 import { Property } from '@/components/PropertyCard';
 import Link from 'next/link';
 import { formatINR } from '@/utils/market';
+import { listingPhoto, listingTitle } from '@/utils/display';
 
 interface Props {
     properties: Property[];
@@ -58,33 +59,38 @@ export default function MapboxCluster({ properties }: Props) {
         });
     }, [properties]);
 
-    const mapboxToken = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
+    // Open zoomed to the flats shown, not a fixed city-centre view.
+    const bounds = useMemo((): [[number, number], [number, number]] | null => {
+        if (mapData.length < 2) return null;
+        const lngs = mapData.map(p => p.longitude!), lats = mapData.map(p => p.latitude!);
+        return [[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]];
+    }, [mapData]);
+
     const dark = useSyncExternalStore(subscribeScheme, getScheme, () => false);
 
-    if (!mapboxToken) {
+    // OpenFreeMap: free OpenStreetMap vector tiles, no API key.
+    if (mapData.length === 0) {
         return (
             <div className="flex min-h-[500px] w-full flex-col items-center justify-center rounded-[var(--radius-panel)] bg-surface-2 p-8 text-center">
                 <svg xmlns="http://www.w3.org/2000/svg" className="mb-4 h-10 w-10 text-label-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6} aria-hidden="true">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
                 </svg>
-                <h3 className="text-title-3">The map isn&apos;t available right now</h3>
+                <h3 className="text-title-3">No flats to show on the map</h3>
                 <p className="mt-2 max-w-md text-label-2">
-                    Switch back to the grid to see every flat in these results.
+                    Try fewer filters to see more flats.
                 </p>
             </div>
         );
     }
 
     return (
-        <div className="rw-map relative h-[600px] w-full overflow-hidden rounded-[var(--radius-card)] shadow-card">
+        <div className="rw-map relative h-[calc(100svh-11rem)] min-h-[420px] w-full overflow-hidden rounded-[var(--radius-card)] shadow-card sm:h-[600px]">
             <Map
-                mapboxAccessToken={mapboxToken}
-                initialViewState={{
-                    longitude: 77.6411,
-                    latitude: 12.9783,
-                    zoom: 11
-                }}
-                mapStyle={dark ? 'mapbox://styles/mapbox/dark-v11' : 'mapbox://styles/mapbox/light-v11'}
+                initialViewState={bounds
+                    ? { bounds, fitBoundsOptions: { padding: 48, maxZoom: 14 } }
+                    : { longitude: mapData[0]?.longitude ?? 77.6411, latitude: mapData[0]?.latitude ?? 12.9783, zoom: 12 }}
+                onClick={() => setSelectedProperty(null)}
+                mapStyle={dark ? 'https://tiles.openfreemap.org/styles/dark' : 'https://tiles.openfreemap.org/styles/positron'}
                 attributionControl={false}
             >
                 <NavigationControl position="bottom-right" />
@@ -113,90 +119,52 @@ export default function MapboxCluster({ properties }: Props) {
                     );
                 })}
 
-                {selectedProperty && (
-                    <Popup
-                        longitude={selectedProperty.longitude!}
-                        latitude={selectedProperty.latitude!}
-                        anchor="top"
-                        offset={8}
-                        onClose={() => setSelectedProperty(null)}
-                        closeOnClick={false}
-                        className="rw-map-popup z-50"
-                        maxWidth="280px"
-                    >
-                        <div className="overflow-hidden">
-                            {(selectedProperty.image_url || selectedProperty.image_data) && (
-                                <img
-                                    src={
-                                        selectedProperty.image_url
-                                            ? selectedProperty.image_url.split(',')[0].trim()
-                                            : `data:image/jpeg;base64,${selectedProperty.image_data}`
-                                    }
-                                    alt={`${selectedProperty.property_type} in ${selectedProperty.area_name}`}
-                                    className="h-32 w-full bg-fill object-cover"
-                                    onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                                />
+            </Map>
+
+            {/* Selected flat: a card along the bottom of the map (fits phones, never off-screen). */}
+            {selectedProperty && (() => {
+                const photo = listingPhoto(selectedProperty.image_url);
+                return (
+                    <div className="pop-in absolute inset-x-3 bottom-3 z-10 sm:left-auto sm:right-14 sm:w-80">
+                        <div className="card relative flex overflow-hidden">
+                            {photo && (
+                                <img src={photo} alt="" className="h-auto w-28 shrink-0 bg-fill object-cover" onError={e => { e.currentTarget.style.display = 'none'; }} />
                             )}
-                            <div className="p-4">
+                            <div className="min-w-0 flex-1 p-3.5">
                                 <p className="text-headline num">
                                     {formatINR(selectedProperty.rent)}<span className="text-footnote font-normal text-label-2">/mo</span>
                                 </p>
-                                <h4 className="mt-0.5 truncate text-callout text-label">{selectedProperty.address}</h4>
-                                <p className="text-footnote text-label-2">
+                                <p className="truncate text-callout">{listingTitle(selectedProperty.address, selectedProperty.area_name)}</p>
+                                <p className="truncate text-footnote text-label-2">
                                     {selectedProperty.property_type} · {selectedProperty.area_name}
+                                    {selectedProperty.exact ? '' : ' · approximate location'}
                                 </p>
-                                <p className="mt-1 text-caption text-label-2">
-                                    {selectedProperty.exact ? 'Exact location' : 'Approximate location (area only)'}
-                                </p>
-                                <Link
-                                    href={`/properties/${selectedProperty.property_id}`}
-                                    className="btn btn-primary btn-sm mt-3 w-full"
-                                >
+                                <Link href={`/properties/${selectedProperty.property_id}`} className="btn btn-primary btn-sm mt-2.5 w-full">
                                     View flat
                                 </Link>
                             </div>
+                            <button
+                                type="button"
+                                onClick={() => setSelectedProperty(null)}
+                                aria-label="Close"
+                                className="material absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full text-label"
+                            >
+                                <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+                            </button>
                         </div>
-                    </Popup>
-                )}
-            </Map>
+                    </div>
+                );
+            })()}
 
-            {/* Restyle Mapbox's own popup and controls with the design tokens. */}
+            {/* Map controls in the design tokens. */}
             <style jsx global>{`
-                .rw-map-popup .mapboxgl-popup-content {
-                    background: var(--surface-3) !important;
-                    color: var(--label);
-                    padding: 0 !important;
-                    border-radius: var(--radius-card) !important;
-                    box-shadow: var(--shadow-raised) !important;
-                    overflow: hidden;
-                    font-family: var(--font-sans);
-                }
-                .rw-map-popup .mapboxgl-popup-tip {
-                    display: none !important;
-                }
-                .rw-map-popup .mapboxgl-popup-close-button {
-                    background: var(--material);
-                    -webkit-backdrop-filter: saturate(180%) blur(20px);
-                    backdrop-filter: saturate(180%) blur(20px);
-                    color: var(--label);
-                    right: 8px;
-                    top: 8px;
-                    width: 28px;
-                    height: 28px;
-                    border-radius: 9999px;
-                    font-size: 18px;
-                    line-height: 1;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                }
-                .rw-map .mapboxgl-ctrl-group {
+                .rw-map .maplibregl-ctrl-group {
                     background: var(--surface-3);
                     border-radius: var(--radius-control);
                     box-shadow: var(--shadow-card);
                     overflow: hidden;
                 }
-                .rw-map .mapboxgl-ctrl-group button + button {
+                .rw-map .maplibregl-ctrl-group button + button {
                     border-top-color: var(--separator);
                 }
             `}</style>

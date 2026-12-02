@@ -10,6 +10,7 @@ import NeighborhoodProfile from '@/components/property/NeighborhoodProfile';
 import PropertyReviews, { type Review } from '@/components/property/PropertyReviews';
 import PropertyCard from '@/components/PropertyCard';
 import ShareListing from '@/components/property/ShareListing';
+import PhotoGallery from '@/components/property/PhotoGallery';
 import ReportListing from '@/components/property/ReportListing';
 import { createPublicClient } from '@/utils/supabase/public';
 import { getMarketStats, marketKey, getVerdict, formatINR } from '@/utils/market';
@@ -183,20 +184,7 @@ export default async function PropertyDetails({ params }: { params: Promise<{ id
 
                 <div className="mt-8">
                     {images.length > 0 ? (
-                        <div className="flex flex-col gap-2">
-                            <div className="aspect-[4/3] w-full overflow-hidden rounded-[var(--radius-panel)] bg-fill sm:aspect-[16/9]">
-                                <img src={images[0]} alt={photoAlt} fetchPriority="high" decoding="async" className="h-full w-full object-cover" />
-                            </div>
-                            {images.length > 1 && (
-                                <div className="grid grid-cols-3 gap-2">
-                                    {images.slice(1, 4).map((img, idx) => (
-                                        <div key={idx} className="aspect-[4/3] overflow-hidden rounded-[var(--radius-card)] bg-fill">
-                                            <img src={img} alt={`${photoAlt}, photo ${idx + 2}`} loading="lazy" decoding="async" className="h-full w-full object-cover" />
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
+                        <PhotoGallery photos={images} alt={photoAlt} />
                     ) : property.image_data ? (
                         <div className="aspect-[4/3] w-full overflow-hidden rounded-[var(--radius-panel)] bg-fill sm:aspect-[16/9]">
                             <img src={`data:image/jpeg;base64,${property.image_data}`} alt={photoAlt} className="h-full w-full object-cover" />
