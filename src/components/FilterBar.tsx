@@ -9,10 +9,10 @@ interface Area {
 }
 
 const VERDICTS = [
-    { value: '', label: 'Any price' },
-    { value: 'under', label: 'Under market' },
-    { value: 'at', label: 'At market' },
-    { value: 'over', label: 'Over market' },
+    { value: '', label: 'Any price', short: 'Any price' },
+    { value: 'under', label: 'Under market', short: 'Under' },
+    { value: 'at', label: 'At market', short: 'At' },
+    { value: 'over', label: 'Over market', short: 'Over' },
 ];
 
 const BHKS = [
@@ -32,13 +32,14 @@ function Segmented({
     onSelect,
 }: {
     label: string;
-    options: { value: string; label: string }[];
+    options: { value: string; label: string; short?: string }[];
     value: string;
     onSelect: (value: string) => void;
 }) {
+    // Phones: the track spans the full width and every option stays visible.
     return (
-        <div role="group" aria-label={label} className="scrollbar-hide max-w-full overflow-x-auto">
-            <div className="inline-flex rounded-full bg-fill p-1">
+        <div role="group" aria-label={label} className="max-w-full">
+            <div className="flex w-full rounded-full bg-fill p-1 sm:inline-flex sm:w-auto">
                 {options.map(o => {
                     const selected = value === o.value;
                     return (
@@ -47,11 +48,16 @@ function Segmented({
                             type="button"
                             onClick={() => onSelect(o.value)}
                             aria-pressed={selected}
-                            className={`whitespace-nowrap rounded-full px-3 py-1.5 text-footnote transition-colors duration-200 ${
+                            className={`flex-1 whitespace-nowrap rounded-full px-2.5 py-1.5 text-footnote transition-colors duration-200 sm:flex-none sm:px-3 ${
                                 selected ? 'bg-surface-3 font-semibold text-label shadow-card' : 'text-label-2 hover:text-label'
                             }`}
                         >
-                            {o.label}
+                            {o.short ? (
+                                <>
+                                    <span className="sm:hidden" aria-hidden>{o.short}</span>
+                                    <span className="sr-only sm:not-sr-only">{o.label}</span>
+                                </>
+                            ) : o.label}
                         </button>
                     );
                 })}
@@ -93,8 +99,13 @@ export default function FilterBar({ areas }: { areas: Area[] }) {
     return (
         <section aria-label="Filters" className="card p-4 sm:p-5">
             <div className="flex flex-wrap items-center gap-3">
-                <Segmented label="Price compared with market" options={VERDICTS} value={get('verdict')} onSelect={v => update('verdict', v)} />
-                <Segmented label="Size" options={BHKS} value={get('property_type')} onSelect={v => update('property_type', v)} />
+                <div className="w-full sm:w-auto">
+                    <p className="mb-1.5 px-1 text-caption text-label-2 sm:hidden">Price vs market</p>
+                    <Segmented label="Price compared with market" options={VERDICTS} value={get('verdict')} onSelect={v => update('verdict', v)} />
+                </div>
+                <div className="w-full sm:w-auto">
+                    <Segmented label="Size" options={BHKS} value={get('property_type')} onSelect={v => update('property_type', v)} />
+                </div>
                 <button
                     type="button"
                     onClick={() => setOpen(o => !o)}

@@ -163,6 +163,13 @@ export default async function PropertyDetails({ params }: { params: Promise<{ id
                             </p>
                             {verdict && <VerdictPill verdict={verdict} />}
                         </div>
+                        {verdict && verdict.percent >= 75 && (
+                            <p className="mt-2 max-w-xl text-footnote text-label-2">
+                                This price is far from similar {property.property_type} flats in {property.area_name}
+                                {' '}(typical <span className="num">{formatINR(verdict.median)}</span>). The listing may have the wrong size, or be a room
+                                rather than a whole flat. Check the details on {site === 'Listed by owner' ? 'the listing' : site}.
+                            </p>
+                        )}
                     </div>
                     <ShareListing
                         propertyId={property.property_id}
