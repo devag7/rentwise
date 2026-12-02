@@ -6,7 +6,7 @@ import Container from '@/components/ui/Container';
 import { createPublicClient } from '@/utils/supabase/public';
 import { getMarketStats, marketKey, getVerdict, getActiveListingCount } from '@/utils/market';
 import { getHiddenPropertyIds } from '@/utils/reports';
-import { CARD_COLUMNS, toProperty, queryActive, getAreas } from '@/utils/listings';
+import { CARD_COLUMNS, toProperty, queryActive, getListedAreas } from '@/utils/listings';
 
 export const metadata = {
     title: 'Flats for rent in Bangalore with fair-rent verdicts',
@@ -68,7 +68,7 @@ export default async function Properties({ searchParams }: { searchParams: Promi
         listingsPromise,
         getMarketStats(supabase),
         getHiddenPropertyIds(supabase),
-        getAreas(supabase),
+        getListedAreas(supabase),
         getActiveListingCount(supabase),
     ]);
 

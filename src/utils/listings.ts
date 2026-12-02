@@ -36,3 +36,16 @@ export async function getAreas(supabase: SupabaseClient): Promise<{ area_id: num
     const { data } = await supabase.from('areas').select('area_id, name').order('name');
     return (data || []) as { area_id: number; name: string }[];
 }
+
+/** Areas that have at least one active listing, for filters (no empty choices). */
+export async function getListedAreas(supabase: SupabaseClient): Promise<{ area_id: number; name: string }[]> {
+    const [areas, { data }] = await Promise.all([
+        getAreas(supabase),
+        queryActive((activeOnly) => {
+            const q = supabase.from('properties').select('area_id');
+            return activeOnly ? q.eq('is_active', true) : q;
+        }),
+    ]);
+    const listed = new Set(((data || []) as { area_id: number }[]).map((r) => r.area_id));
+    return areas.filter((a) => listed.has(a.area_id));
+}
