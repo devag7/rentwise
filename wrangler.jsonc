@@ -18,7 +18,6 @@
   "vars": {
     "NEXT_PUBLIC_SITE_URL": "https://rentwise.devshipit.com",
     "NEXT_PUBLIC_SUPABASE_URL": "https://mcbrjtujlxiihuxcgsph.supabase.co"
-  }
-  // rentwise.devshipit.com is added at cutover, after the CNAME to Vercel is removed:
-  // "routes": [{ "pattern": "rentwise.devshipit.com", "custom_domain": true }]
+  },
+  "routes": [{ "pattern": "rentwise.devshipit.com", "custom_domain": true }]
 }
