@@ -2,7 +2,7 @@ name: Smoke test production
 
 # Runs the read-only e2e suite against the live site:
 #  - after each push to main, once the Cloudflare Worker has the new commit live
-#    (/api/health reports the deployed commit; see deploy-cloudflare.yml)
+#    (/api/health reports the deployed commit; Workers Builds deploys it)
 #  - once a day, to catch data or third-party breakage
 #  - on demand
 # Only production is tested.
