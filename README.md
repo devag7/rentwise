@@ -2,6 +2,8 @@
 
 **Live:** https://rentwise.devshipit.com · **Open data:** [/data](https://rentwise.devshipit.com/data) (CC BY 4.0)
 
+![RentWise home page](docs/screenshot.png)
+
 RentWise prices every Bangalore rental listing against the **median of real comparable listings** in the same area and BHK, and tells you if it's under, at, or over market — with the number of comps behind the verdict. No estimates, no invented data: fewer than 3 comps means no verdict.
 
 - **Is my rent fair?** — paste a NoBroker / MagicBricks / 99acres link or type `2BHK HSR 42k` at [/check](https://rentwise.devshipit.com/check). You get the median, the typical range, cheaper flats nearby, and a negotiation message to send.
