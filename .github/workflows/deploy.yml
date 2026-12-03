@@ -1,4 +1,4 @@
-name: CI (+ legacy droplet deploy)
+name: CI
 
 on:
   push:
@@ -12,9 +12,6 @@ on:
 concurrency:
   group: deploy-${{ github.ref }}
   cancel-in-progress: false
-
-env:
-  IMAGE: ghcr.io/devag7/rentwise
 
 jobs:
   ci:
@@ -47,126 +44,3 @@ jobs:
 
       - name: Build
         run: pnpm run build
-
-  build-image:
-    name: Build & push image (GHCR)
-    needs: ci
-    # Production now runs on Vercel. Set repo variable DEPLOY_DROPLET=true to keep the droplet too.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_DROPLET == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Login to GHCR
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build and push
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          push: true
-          tags: |
-            ${{ env.IMAGE }}:latest
-            ${{ env.IMAGE }}:${{ github.sha }}
-          build-args: |
-            NEXT_PUBLIC_SUPABASE_URL=${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
-            NEXT_PUBLIC_SUPABASE_ANON_KEY=${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
-            NEXT_PUBLIC_MAPBOX_TOKEN=${{ vars.NEXT_PUBLIC_MAPBOX_TOKEN }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-  deploy:
-    name: Deploy to DigitalOcean Droplet
-    needs: build-image
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_DROPLET == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: read
-    steps:
-      - name: Deploy to Droplet via SSH
-        uses: appleboy/ssh-action@v1.2.4
-        with:
-          host: ${{ secrets.HOST }}
-          username: root
-          password: ${{ secrets.PASSWORD }}
-          envs: GHCR_TOKEN,GHCR_USER
-          script: |
-            set -e
-            cd /var/www/rentwise
-            git fetch origin main
-            git reset --hard origin/main
-
-            # Pull the prebuilt image instead of building on this box.
-            # GHCR_TOKEN is the short-lived workflow token (packages:read).
-            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
-
-            if docker compose version >/dev/null 2>&1; then DC="docker compose"; else DC="docker-compose"; fi
-            $DC pull
-            # down/up instead of in-place recreate: legacy compose v1 crashes
-            # with KeyError: 'ContainerConfig' on recreate of OCI images.
-            $DC down --remove-orphans
-            $DC up -d --no-build
-
-            docker logout ghcr.io
-            docker image prune -f
-        env:
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GHCR_USER: ${{ github.actor }}
-
-  smoke:
-    name: Post-deploy smoke tests (live site)
-    needs: deploy
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_DROPLET == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Install Playwright browsers
-        run: pnpm exec playwright install --with-deps chromium
-
-      - name: Wait for app to become healthy
-        run: |
-          for i in $(seq 1 30); do
-            if curl -fsS --max-time 5 "http://${{ secrets.HOST }}:3009/api/health" > /dev/null; then
-              echo "App healthy"; exit 0
-            fi
-            echo "Waiting for app... ($i/30)"; sleep 10
-          done
-          echo "App did not become healthy in time"; exit 1
-
-      - name: Run e2e smoke suite against production
-        env:
-          PLAYWRIGHT_BASE_URL: http://${{ secrets.HOST }}:3009
-        run: pnpm run test:e2e
-
-      - name: Upload Playwright report
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-report
-          path: playwright-report/
-          retention-days: 7

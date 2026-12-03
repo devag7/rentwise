@@ -3,7 +3,6 @@ import './globals.css';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import { Toaster } from 'react-hot-toast';
-import { Analytics } from '@vercel/analytics/next';
 const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://rentwise.devshipit.com';
 
 // System font stack (SF on Apple devices): no font download at all.
@@ -106,7 +105,6 @@ export default function RootLayout({
             }}
           />
         </AppProvider>
-        <Analytics />
       </body>
     </html>
   );

@@ -20,7 +20,7 @@ const RENTWISE_EMAIL = 'rentwise@devshipit.com';
 const MAX_EMAILS = 200;
 const MAX_LISTINGS_PER_EMAIL = 10;
 const RESEND_BATCH = 100; // Resend /emails/batch limit
-// Tags alert clicks in page_view analytics (and Vercel Analytics).
+// Tags alert clicks in page_view analytics.
 const UTM = 'utm_source=alert&utm_medium=email';
 
 interface Watch {
