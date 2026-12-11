@@ -13,6 +13,9 @@ import PropertyCard from '@/components/PropertyCard';
 
 export const revalidate = 1800;
 
+// The home page had no canonical (every other indexable page sets its own); the root layout's metadataBase makes this absolute.
+export const metadata = { alternates: { canonical: '/' } };
+
 const PRINCIPLES = [
   {
     title: 'Real comparables',
