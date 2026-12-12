@@ -2,6 +2,8 @@
 
 **Live:** https://rentwise.devshipit.com · **Open data:** [/data](https://rentwise.devshipit.com/data) (CC BY 4.0)
 
+⭐ If RentWise helped you check a rent, [star the repo](https://github.com/devag7/rentwise) so other Bangalore tenants can find it, and [follow @devag7](https://github.com/devag7) for new tools.
+
 ![RentWise home page](docs/screenshot.png)
 
 RentWise prices every Bangalore rental listing against the **median of real comparable listings** in the same area and BHK, and tells you if it's under, at, or over market — with the number of comps behind the verdict. No estimates, no invented data: fewer than 3 comps means no verdict.
