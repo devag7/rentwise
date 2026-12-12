@@ -18,7 +18,7 @@ RentWise prices every Bangalore rental listing against the **median of real comp
 
 | Layer | What |
 |---|---|
-| Web | Next.js 16 (App Router, ISR) on **Vercel** (`bom1`) |
+| Web | Next.js 16 (App Router, ISR) on **Cloudflare Workers** via OpenNext (`wrangler.jsonc`; Workers Builds deploys `main`) |
 | Database | **Supabase Postgres** — market stats computed in SQL views (`market_stats`, `paid_rent_stats`), daily `area_rent_history` |
 | Auth | **Supabase Auth** (tenant / landlord roles) |
 | Storage | **Supabase Storage** — `listing-images` (public), `kyc_documents` (private, signed URLs) |
