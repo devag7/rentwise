@@ -25,6 +25,16 @@ E2E against local build: `PLAYWRIGHT_BASE_URL=http://localhost:3000 pnpm run tes
 - Roles: `tenant` and `landlord`, stored in `user_metadata.role`; separate login/register pages per role. Access control is enforced by Supabase RLS policies (see `db/migrations/`), not app code.
 - `scripts/` — legacy scraper scripts (`pnpm run scrape` still works locally; production syncs run in Edge Functions). Zero-fake-data policy everywhere: never invent field values (no default BHK/size), never store scraped owner names/phones, never show a verdict/number without ≥3 real comps.
 - `src/utils/analytics.ts` — first-party event tracking into `analytics_events` table (RLS: insert-only for clients). Fire-and-forget; must never throw.
+- Visit counts: `AnalyticsTracker` logs a `page_view` per route change; the first one of a visit carries `properties.landing = '1'` and, when the visitor came from another site, `properties.referrer` (hostname only). Vercel Analytics was removed when production moved to Cloudflare (it 404s there). Weekly visits and sources, in the Supabase SQL editor:
+  ```sql
+  select date_trunc('week', created_at) as week,
+         coalesce(properties->>'referrer', '(direct or unknown)') as source,
+         count(*) as visits
+  from analytics_events
+  where event_name = 'page_view' and properties->>'landing' = '1'
+  group by 1, 2 order by 1 desc, 3 desc;
+  ```
+- Cloudflare Web Analytics (optional): set `NEXT_PUBLIC_CF_BEACON_TOKEN` (the site token from Cloudflare > Web Analytics) as a Workers Builds build variable and the layout loads the beacon. Leave it unset if automatic injection is turned on for the hostname in the Cloudflare dashboard, or visits count twice.
 
 ## Deploy
 

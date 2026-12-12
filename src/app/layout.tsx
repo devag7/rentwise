@@ -3,7 +3,14 @@ import './globals.css';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import { Toaster } from 'react-hot-toast';
+import Script from 'next/script';
 const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://rentwise.devshipit.com';
+
+// Cloudflare Web Analytics (cookie-free visit counts and referrers in the Cloudflare dashboard).
+// Off until the site token is set as a build variable; ignored unless it looks like a token.
+const CF_BEACON_TOKEN = /^[A-Za-z0-9]{16,64}$/.test(process.env.NEXT_PUBLIC_CF_BEACON_TOKEN ?? '')
+  ? process.env.NEXT_PUBLIC_CF_BEACON_TOKEN
+  : undefined;
 
 // System font stack (SF on Apple devices): no font download at all.
 export const viewport: Viewport = {
@@ -105,6 +112,13 @@ export default function RootLayout({
             }}
           />
         </AppProvider>
+        {CF_BEACON_TOKEN && (
+          <Script
+            src="https://static.cloudflareinsights.com/beacon.min.js"
+            data-cf-beacon={JSON.stringify({ token: CF_BEACON_TOKEN })}
+            strategy="afterInteractive"
+          />
+        )}
       </body>
     </html>
   );
