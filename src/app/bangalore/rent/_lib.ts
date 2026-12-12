@@ -132,3 +132,67 @@ export function listingsHref(areaId: number, propertyType?: string): string {
 }
 
 export { formatINR };
+
+export interface CityStat {
+    median: number;
+    p25: number;
+    p75: number;
+    count: number;
+}
+
+/** percentile_cont, matching the `market_stats` view: linear interpolation over sorted values. */
+function percentileCont(sorted: number[], p: number): number {
+    const pos = (sorted.length - 1) * p;
+    const lo = Math.floor(pos);
+    const hi = Math.ceil(pos);
+    return Math.round(sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo));
+}
+
+/**
+ * City-wide median asking rent per BHK, from the same rows the `market_stats`
+ * view uses (active, rent > 0, area and type known). A type with fewer than
+ * MIN_COMPS listings is left out rather than estimated.
+ */
+export const getCityStats = cache(async (): Promise<Partial<Record<Bhk, CityStat>>> => {
+    const supabase = createPublicClient();
+    const rents = new Map<string, number[]>();
+    const PAGE = 1000;
+    for (let from = 0; from < 20000; from += PAGE) {
+        const { data, error } = await queryActive((activeOnly) => {
+            let q = supabase
+                .from('properties')
+                .select('property_type, rent')
+                .gt('rent', 0)
+                .not('area_id', 'is', null)
+                .in('property_type', [...BHK_TYPES]);
+            if (activeOnly) q = q.eq('is_active', true);
+            return q.order('property_id').range(from, from + PAGE - 1);
+        });
+        if (error || !data) break;
+        const rows = data as Array<{ property_type: string; rent: number }>;
+        for (const r of rows) {
+            const list = rents.get(r.property_type);
+            if (list) list.push(r.rent);
+            else rents.set(r.property_type, [r.rent]);
+        }
+        if (rows.length < PAGE) break;
+    }
+    const out: Partial<Record<Bhk, CityStat>> = {};
+    for (const bhk of BHK_TYPES) {
+        const list = rents.get(bhk);
+        if (!list || list.length < MIN_COMPS) continue;
+        list.sort((a, b) => a - b);
+        out[bhk] = {
+            median: percentileCont(list, 0.5),
+            p25: percentileCont(list, 0.25),
+            p75: percentileCont(list, 0.75),
+            count: list.length,
+        };
+    }
+    return out;
+});
+
+/** "December 2026" for the current IST month. */
+export function monthYearIST(): string {
+    return new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date());
+}

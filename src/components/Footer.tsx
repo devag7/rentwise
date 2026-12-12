@@ -50,7 +50,8 @@ export default function Footer() {
                     ))}
                 </div>
                 <p className="mt-10 border-t border-separator pt-6">
-                    RentWise · Bangalore · Data CC BY 4.0 · Code MIT
+                    RentWise · Bangalore · Data CC BY 4.0 · Code MIT · Built by{' '}
+                    <a href="https://devshipit.com" className="hover:text-label hover:underline underline-offset-2">Dev Agarwalla at DevShipIt</a>
                 </p>
             </div>
         </footer>
