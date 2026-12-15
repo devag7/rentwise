@@ -40,7 +40,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 
     if (!stat) {
         return {
-            title: `${bhk} rent in ${area.name}, Bangalore`,
+            title: `${bhk} for rent in ${area.name}, Bangalore`,
             description: `Too few active ${bhk} listings in ${area.name} right now to publish a median rent. RentWise only shows numbers backed by at least 3 real comparables.`,
             alternates: { canonical },
             robots: { index: false, follow: true },
@@ -49,7 +49,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 
     const range = stat.p25 != null && stat.p75 != null ? ` Typical range ${formatINR(stat.p25)}–${formatINR(stat.p75)}.` : '';
     return {
-        title: `${bhk} rent in ${area.name}, Bangalore — ${formatINR(stat.median)} median`,
+        title: `${bhk} for rent in ${area.name}, Bangalore: ${formatINR(stat.median)} median`,
         description:
             `Median ${bhk} asking rent in ${area.name} is ${formatINR(stat.median)}/month from ${stat.count} live listings.${range} ` +
             `See the trend, the cheapest flats available now, and check if your rent is fair.`,
@@ -125,7 +125,7 @@ export default async function BhkRentPage({ params }: { params: Params }) {
             <Container>
                 <Breadcrumbs crumbs={crumbs} />
 
-                <h1 className="text-title-1 break-words text-balance">{bhk} rent in {area.name}, Bangalore</h1>
+                <h1 className="text-title-1 break-words text-balance">{bhk} for rent in {area.name}, Bangalore</h1>
 
                 {stat ? (
                     <p className="mt-4 max-w-2xl text-lead text-label-2 text-balance">

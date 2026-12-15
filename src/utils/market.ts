@@ -25,7 +25,8 @@ export const MIN_COMPS = 3;
 /** Rent within ±5% of median counts as "at market". */
 export const AT_MARKET_BAND = 0.05;
 
-export const BHK_TYPES = ['1BHK', '2BHK', '3BHK'] as const;
+// 1RK (studio) first: '1rk for rent bangalore' is the biggest rent search we can answer (OpenSEO, Dec 2026).
+export const BHK_TYPES = ['1RK', '1BHK', '2BHK', '3BHK'] as const;
 
 export function marketKey(areaId: number | null | undefined, propertyType: string | null | undefined): string {
     return `${areaId ?? 'x'}|${propertyType ?? 'x'}`;

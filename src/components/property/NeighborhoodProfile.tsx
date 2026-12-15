@@ -31,7 +31,7 @@ export default function NeighborhoodProfile({
                     Full {areaName} rent report
                 </Link>
             </div>
-            <div className="mt-6 grid divide-y divide-separator sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+            <div className="mt-6 grid divide-y divide-separator sm:grid-cols-4 sm:divide-x sm:divide-y-0">
                 {cells.map(({ bhk, stat, paid: p }) => (
                     <div key={bhk} className="min-w-0 py-5 first:pt-0 last:pb-0 sm:px-5 sm:py-0 sm:first:pl-0 sm:last:pr-0">
                         <p className="text-footnote text-label-2">{bhk}</p>

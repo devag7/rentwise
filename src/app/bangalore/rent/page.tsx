@@ -135,7 +135,7 @@ export default async function BangaloreRentIndex() {
 
                 {cityTypes.length > 0 && (
                     <section className="mt-10" aria-label="Bangalore median rent by flat size">
-                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                             {cityTypes.map(t => (
                                 <Stat
                                     key={t}
