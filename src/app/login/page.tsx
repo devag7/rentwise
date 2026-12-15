@@ -1,4 +1,6 @@
-export const metadata = { title: 'Log in', alternates: { canonical: '/login' } };
+export const metadata = {
+    description: 'Sign in to RentWise as a tenant to see saved flats and rent alerts, or as a landlord to manage listings and applications.',
+    title: 'Log in', alternates: { canonical: '/login' } };
 import Link from 'next/link';
 
 export default function LoginHub() {

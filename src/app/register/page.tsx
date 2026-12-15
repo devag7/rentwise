@@ -1,4 +1,6 @@
-export const metadata = { title: 'Sign up — tenants & landlords', alternates: { canonical: '/register' } };
+export const metadata = {
+    description: 'Create a free RentWise account: tenants save flats and get fair-rent alerts, landlords list a flat and see what it should rent for.',
+    title: 'Sign up — tenants & landlords', alternates: { canonical: '/register' } };
 import Link from 'next/link';
 
 export default function RegisterHub() {

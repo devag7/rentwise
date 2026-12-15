@@ -44,7 +44,11 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     const p = await getProperty(id);
     if (!p) return { title: 'Listing not found' };
 
-    const title = `${p.property_type || 'Flat'} for rent in ${p.area_name} — ${formatINR(p.rent)}/mo`;
+    // Many listings share type, area and rent, so name the building where the listing gives one,
+    // and fall back to the listing number so every page keeps a title of its own.
+    const name = listingTitle(p.address, p.area_name);
+    const where = name.endsWith(` in ${p.area_name}`) ? `${p.area_name} (listing ${id})` : `${name}, ${p.area_name}`;
+    const title = `${p.property_type || 'Flat'} for rent at ${where}: ${formatINR(p.rent)}/mo`;
     const description = (p.description || `${p.property_type} at ${p.address}, ${p.area_name}. Fair-rent verdict from real market comparables on RentWise.`).slice(0, 155);
     return {
         title,
