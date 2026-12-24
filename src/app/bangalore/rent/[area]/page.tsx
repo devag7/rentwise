@@ -39,7 +39,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
         };
     }
     return {
-        title: `Rent in ${area.name}, Bangalore: median ${parts.join(' · ')}`,
+        title: `Rent in ${area.name}, Bangalore — median ${parts.join(' · ')}`,
         description:
             `Median asking rent in ${area.name}, Bangalore from live listings: ${parts.join(', ')}. ` +
             `Typical ranges, trend, the cheapest flats available now, and a fair-rent checker.`,
@@ -84,8 +84,8 @@ export default async function AreaRentPage({ params }: { params: Params }) {
         if (ranged.length > 0) {
             faqs.push({
                 q: `What is the typical rent range in ${area.name}?`,
-                a: `The middle half (25th to 75th percentile) of active listings in ${area.name} ask: ` +
-                    ranged.map(m => `${m.bhk} ${formatINR(m.stat.p25!)} to ${formatINR(m.stat.p75!)}`).join(', ') + ` per month, as of ${asOf}.`,
+                a: `The middle half (25th–75th percentile) of active listings in ${area.name} ask: ` +
+                    ranged.map(m => `${m.bhk} ${formatINR(m.stat.p25!)}–${formatINR(m.stat.p75!)}`).join(', ') + ` per month, as of ${asOf}.`,
             });
         }
         faqs.push({
@@ -102,7 +102,7 @@ export default async function AreaRentPage({ params }: { params: Params }) {
     }
 
     return (
-        <div className="pt-22 pb-24 sm:pt-26 sm:pb-32">
+        <div className="pt-28 pb-24 sm:pt-32 sm:pb-32">
             <JsonLd data={breadcrumbJsonLd(BASE_URL, crumbs)} />
             {faqs.length > 0 && <JsonLd data={faqJsonLd(faqs)} />}
 
@@ -112,12 +112,12 @@ export default async function AreaRentPage({ params }: { params: Params }) {
                 <h1 className="text-title-1 break-words text-balance">Rent in {area.name}</h1>
                 {markets.length > 0 ? (
                     <p className="mt-4 max-w-2xl text-lead text-label-2 text-balance">
-                        Median asking rent by size in {area.name}, Bangalore, from <span className="num">{totalComps}</span> live listings as of {asOf}.
+                        Median asking rent by size in {area.name}, Bangalore — from <span className="num">{totalComps}</span> live listings as of {asOf}.
                         Real listings only, no estimates.
                     </p>
                 ) : (
                     <p className="mt-4 max-w-2xl text-lead text-label-2 text-balance">
-                        No flat size in {area.name} has 3 or more live listings right now, so we don’t publish a median here yet.
+                        No flat size in {area.name} has 3 or more live listings right now, so we don’t publish a median here yet —
                         too few comparables for an honest number. Any live listings are shown below.
                     </p>
                 )}
@@ -154,7 +154,7 @@ export default async function AreaRentPage({ params }: { params: Params }) {
                                             {s && s.p25 != null && s.p75 != null && (
                                                 <MarketBar median={s.median} p25={s.p25} p75={s.p75} count={s.count} />
                                             )}
-                                            <p className={`link text-callout ${s && s.p25 != null && s.p75 != null ? 'mt-3 sm:text-right' : 'sm:text-right'}`}>
+                                            <p className={`text-callout text-accent ${s && s.p25 != null && s.p75 != null ? 'mt-3 sm:text-right' : 'sm:text-right'}`}>
                                                 {t} rent in {area.name} <span aria-hidden>›</span>
                                             </p>
                                         </div>

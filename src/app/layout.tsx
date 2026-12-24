@@ -4,8 +4,6 @@ import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import { Toaster } from 'react-hot-toast';
 import Script from 'next/script';
-import { anek, anekRupee } from './fonts';
-
 const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://rentwise.devshipit.com';
 
 // Cloudflare Web Analytics (cookie-free visit counts and referrers in the Cloudflare dashboard).
@@ -14,26 +12,27 @@ const CF_BEACON_TOKEN = /^[A-Za-z0-9]{16,64}$/.test(process.env.NEXT_PUBLIC_CF_B
   ? process.env.NEXT_PUBLIC_CF_BEACON_TOKEN
   : undefined;
 
+// System font stack (SF on Apple devices): no font download at all.
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#fafbfa' },
-    { media: '(prefers-color-scheme: dark)', color: '#101311' },
+    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
+    { media: '(prefers-color-scheme: dark)', color: '#000000' },
   ],
 };
 
 export const metadata: Metadata = {
   metadataBase: new URL(BASE_URL),
   title: {
-    default: 'RentWise: Bangalore flats for rent, with the usual rent on each',
+    default: 'RentWise — fair rent for every Bangalore flat',
     template: '%s | RentWise',
   },
   description:
-    'Flats for rent in Bangalore, each compared with what similar ones nearby rent for. A free rent checker and rent index for every area. No broker, no login to browse.',
+    'Bangalore rent intelligence: fair-rent verdicts from real comparable listings, a public rent index, and a free rent checker. No brokers, no login to browse.',
   keywords: ['rentals', 'Bangalore', 'flats for rent', 'no broker', 'rent prices'],
   openGraph: {
-    title: 'RentWise: Bangalore flats for rent, with the usual rent on each',
+    title: 'RentWise — fair rent for every Bangalore flat',
     description:
-      'See what similar flats nearby rent for before you call. Free, no login.',
+      'Every Bangalore listing priced against real comparable listings. Check any rent in seconds.',
     url: BASE_URL,
     siteName: 'RentWise',
     locale: 'en_IN',
@@ -41,9 +40,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'RentWise: Bangalore flats for rent, with the usual rent on each',
+    title: 'RentWise — fair rent for every Bangalore flat',
     description:
-      'See what similar flats nearby rent for before you call. Free, no login.',
+      'Every Bangalore listing priced against real comparable listings. Check any rent in seconds.',
   },
   robots: { index: true, follow: true },
 };
@@ -63,8 +62,9 @@ export default function RootLayout({
         '@type': 'Organization',
         name: 'RentWise',
         url: BASE_URL,
+        slogan: "Know what it's worth.",
         description:
-          'A free rental search for Bangalore that compares every flat with what similar flats nearby rent for.',
+          'Rent intelligence platform for Bangalore. Fair-rent verdicts from real market comparables — zero brokers, zero fake listings.',
       },
       {
         '@type': 'WebSite',
@@ -80,7 +80,7 @@ export default function RootLayout({
   };
 
   return (
-    <html lang="en-IN" className={`${anek.variable} ${anekRupee.variable}`}>
+    <html lang="en-IN">
       <body>
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-[60] btn btn-secondary btn-sm">Skip to content</a>
         <script
@@ -95,14 +95,16 @@ export default function RootLayout({
           <Toaster
             position="bottom-center"
             toastOptions={{
+              className: 'material',
               style: {
-                background: 'var(--surface-3)',
+                background: 'var(--material)',
                 color: 'var(--label)',
                 border: '1px solid var(--material-border)',
-                borderRadius: 'var(--radius-control)',
+                borderRadius: '14px',
                 boxShadow: 'var(--shadow-raised)',
                 fontFamily: 'inherit',
                 fontSize: '15px',
+                letterSpacing: '-0.012em',
                 padding: '10px 14px',
               },
               success: { iconTheme: { primary: 'var(--good)', secondary: 'var(--surface)' } },

@@ -29,32 +29,30 @@ const GROUPS = [
 
 export default function Footer() {
     return (
-        <footer className="border-t border-separator bg-surface-2 text-callout text-label-2">
-            <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-[minmax(0,1.1fr)_minmax(0,2fr)]">
-                <div>
-                    <p className="max-w-sm">
-                        Rents are what owners ask on live NoBroker listings, refreshed through the day.
-                        A price is only judged when at least three similar flats can be compared.
-                    </p>
-                    <p className="mt-6 text-footnote">
-                        Data CC BY 4.0, code MIT. Built by{' '}
-                        <a href="https://devshipit.com" className="link">Dev Agarwalla at DevShipIt</a>
-                    </p>
-                </div>
-                <div className="grid grid-cols-2 gap-8 sm:grid-cols-3">
+        <footer className="border-t border-separator bg-surface-2 text-footnote text-label-2">
+            <div className="mx-auto max-w-6xl px-5 py-12 sm:px-6">
+                <p className="max-w-2xl">
+                    Rents are asking prices from live NoBroker and MagicBricks listings, refreshed daily.
+                    A verdict needs at least three comparable flats — with fewer, RentWise says so instead of guessing.
+                </p>
+                <div className="mt-10 grid grid-cols-2 gap-8 sm:grid-cols-3">
                     {GROUPS.map(g => (
                         <nav key={g.title} aria-label={g.title}>
-                            <h2 className="mb-2 font-semibold text-label">{g.title}</h2>
-                            <ul>
+                            <h2 className="mb-3 font-semibold text-label">{g.title}</h2>
+                            <ul className="space-y-2.5">
                                 {g.links.map(l => (
                                     <li key={l.href}>
-                                        <Link href={l.href} className="inline-flex min-h-9 items-center underline-offset-4 hover:text-label hover:underline">{l.label}</Link>
+                                        <Link href={l.href} className="hover:text-label hover:underline underline-offset-2">{l.label}</Link>
                                     </li>
                                 ))}
                             </ul>
                         </nav>
                     ))}
                 </div>
+                <p className="mt-10 border-t border-separator pt-6">
+                    RentWise · Bangalore · Data CC BY 4.0 · Code MIT · Built by{' '}
+                    <a href="https://devshipit.com" className="hover:text-label hover:underline underline-offset-2">Dev Agarwalla at DevShipIt</a>
+                </p>
             </div>
         </footer>
     );

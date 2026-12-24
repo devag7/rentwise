@@ -2,7 +2,7 @@ import { formatINR } from '@/utils/market';
 
 /**
  * RentWise's signature: where a rent sits in its market.
- * Track = the visible range, darker band = typical range (p25 to p75),
+ * Track = the visible range, darker band = typical range (p25–p75),
  * tick = median, dot = the rent being judged (optional).
  * Only render with real comps (callers check MIN_COMPS).
  */
@@ -30,8 +30,8 @@ export default function MarketBar({
 
     const rentTone = rent == null ? '' : rent > median * 1.05 ? 'bg-bad' : rent < median * 0.95 ? 'bg-good' : 'bg-label';
     const summary = [
-        `Usual rent ${formatINR(median)}`,
-        p25 != null && p75 != null ? `half ask ${formatINR(p25)} to ${formatINR(p75)}` : null,
+        `Median ${formatINR(median)}`,
+        p25 != null && p75 != null ? `typical range ${formatINR(p25)} to ${formatINR(p75)}` : null,
         rent != null ? `this rent ${formatINR(rent)}` : null,
         count ? `${count} live listings` : null,
     ].filter(Boolean).join(', ');
@@ -49,14 +49,15 @@ export default function MarketBar({
                 <div className="absolute top-1/2 h-5 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-label" style={{ left: pos(median) }} />
                 {rent != null && (
                     <div
-                        className={`absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-[4px] ring-[3px] ring-surface ${rentTone}`}
+                        className={`absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-[3px] ring-surface-3 ${rentTone}`}
                         style={{ left: pos(rent) }}
                     />
                 )}
             </div>
-            <figcaption className="mt-1 flex flex-wrap justify-between gap-x-4 text-footnote text-label-2 num">
-                <span className="font-semibold text-label">Usual {formatINR(median)}</span>
-                {p25 != null && p75 != null && <span>Half ask {formatINR(p25)} to {formatINR(p75)}</span>}
+            <figcaption className="mt-1 flex justify-between text-caption text-label-2 num">
+                <span>{p25 != null ? formatINR(p25) : ''}</span>
+                <span className="font-semibold text-label">Median {formatINR(median)}</span>
+                <span>{p75 != null ? formatINR(p75) : ''}</span>
             </figcaption>
         </figure>
     );

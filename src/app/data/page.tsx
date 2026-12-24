@@ -9,9 +9,9 @@ const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://rentwise.devshipit
 const LICENSE = 'https://creativecommons.org/licenses/by/4.0/';
 
 export const metadata: Metadata = {
-    title: 'Open data: Bangalore rent index and rent history (CSV, CC BY 4.0)',
+    title: 'Open data — Bangalore rent index & rent history (CSV, CC BY 4.0)',
     description:
-        'Download median rent by area and BHK for Bangalore, plus daily history, as CSV under CC BY 4.0. Aggregates of real active listings only, no individual listings or personal data.',
+        'Download median rent by area and BHK for Bangalore, plus daily history, as CSV under CC BY 4.0. Aggregates of real active listings only — no individual listings or personal data.',
     alternates: { canonical: '/data' },
 };
 
@@ -81,13 +81,13 @@ export default async function DataPage() {
     };
 
     return (
-        <div className="pt-22 pb-24 sm:pt-26 sm:pb-32">
+        <div className="pt-28 pb-24 sm:pt-32 sm:pb-32">
             <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
             <Container narrow>
                 <p className="text-eyebrow mb-3">Open data</p>
                 <h1 className="text-title-1 text-balance">Bangalore rent data, free to use.</h1>
                 <p className="mt-4 text-lead text-label-2">
-                    The numbers behind the RentWise rent index, as plain CSV. Use them in research, journalism, apps or spreadsheets,
+                    The numbers behind the RentWise rent index, as plain CSV. Use them in research, journalism, apps or spreadsheets —
                     just credit <span className="font-semibold text-label">RentWise</span> with a link back.
                 </p>
 
@@ -108,7 +108,7 @@ export default async function DataPage() {
                         </div>
                         <div className="card p-5">
                             <dt className="text-footnote text-label-2">History rows</dt>
-                            <dd className="mt-1 text-title-2 num">{s.historyRows != null ? s.historyRows.toLocaleString('en-IN') : 'None yet'}</dd>
+                            <dd className="mt-1 text-title-2 num">{s.historyRows != null ? s.historyRows.toLocaleString('en-IN') : '—'}</dd>
                         </div>
                         <div className="card p-5">
                             <dt className="text-footnote text-label-2">History since</dt>
@@ -143,7 +143,7 @@ export default async function DataPage() {
                     <ul className="mt-5 list-disc space-y-2 pl-5 text-label-2 marker:text-label-3">
                         <li>Each figure is the <strong className="font-semibold text-label">median asking rent</strong> (plus 25th and 75th percentiles) of <strong className="font-semibold text-label">active</strong> listings in one area and configuration.</li>
                         <li>A market is published only when it has <strong className="font-semibold text-label">at least 3 comparable listings</strong>. Thinner markets are left out, never estimated.</li>
-                        <li>Listings come from NoBroker&apos;s public pages and landlords posting directly on RentWise, <strong className="font-semibold text-label">refreshed twice daily</strong> (06:00 and 18:00 IST). Portal listings not seen by any source for 14 days are marked inactive and drop out.</li>
+                        <li>Listings come from public portals (NoBroker, MagicBricks) and landlords posting directly on RentWise, <strong className="font-semibold text-label">refreshed twice daily</strong> (06:00 and 18:00 IST). Portal listings not seen by any source for 14 days are marked inactive and drop out.</li>
                         <li>The history file adds one snapshot per market per day, so it starts on the day snapshots began and grows from there.</li>
                         <li>These are <em>asking</em> rents, not signed-lease rents.</li>
                     </ul>

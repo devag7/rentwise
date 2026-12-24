@@ -1,82 +1,115 @@
 # RentWise design system
 
-**Read as:** a rental search for people in their twenties and thirties flat-hunting
-in Bangalore, on a phone, short of time and tired of being misled.
-**Language:** the To-Let board, the painted sign that lets most of the city's flats.
-Signboard yellow, black lettering, plain cool surfaces around it.
+Apple-inspired, grounded in Apple's Human Interface Guidelines and WWDC
+"Designing Fluid Interfaces", plus Emil Kowalski's design-engineering rules.
+Tokens and utilities live in `src/app/globals.css`; primitives in
+`src/components/ui/`.
 
-Tokens and classes: `src/app/globals.css`. Primitives: `src/components/ui/`.
+**Thesis:** RentWise is the honest price tag for a Bangalore flat. Every screen
+answers one question: *what is this flat really worth?*
 
-## Why it looks and works this way (research, December 2026)
-
-| What renters complain about or rental sites get right | What RentWise does |
-| --- | --- |
-| Flats already let still shown, wrong prices (reviews of the big portals) | Every card says when the flat was last seen on its own site; a flat that disappears there is taken down |
-| Costs that appear late: maintenance, big deposits, brokerage | Maintenance next to the rent, deposit in months on the card, "To move in" total on the flat's page |
-| Bachelors, pets and non-veg cooks refused after the visit | "Bachelors", "Pets allowed" and who a flat is let to are filters and card text |
-| Baymard: show several photos per item on phones, always with an indicator | Photos swipe on the card, with a visible count |
-| StreetEasy, NoBroker: quick filters above results; but NoBroker buries flats under pop-ups | One sticky bar: area, budget, one-tap filters. A flat is on the first screen, and nothing pops up |
-| bengaluru.rent spreads because its numbers are fun to share | The board and the budget wall on the home page are live numbers with a WhatsApp share |
+**Signature:** the market bar (`MarketBar`): a flat's rent drawn against its
+real market (typical range, median, the rent itself). Everything around it stays quiet.
 
 ## Principles
 
-1. **A price never stands alone.** Next to it: what similar flats ask, in rupees ("₹4,000 below usual").
-2. **Say what isn't known.** No verdict under 3 comparable flats (`MIN_COMPS`). Missing details are named as missing, never guessed.
-3. **Yellow means the board or an action.** One primary button per view. Green and red are only a verdict on a price, always with words.
-4. **Flats first.** On search, chrome is one bar. No pop-ups, no login to look.
-5. **The board appears once per page at most.** It is the signature, not a pattern.
+1. **Content first, chrome quiet.** White/black surfaces, one accent colour for
+   actions, colour otherwise reserved for the verdict.
+2. **One colour, one meaning.** `accent` = tap/click. `good` = under market.
+   `bad` = over market (and destructive). Never decorative.
+3. **System type.** SF on Apple devices, Segoe/Roboto elsewhere. No web font.
+   Hierarchy from size + weight + leading together; no ALL CAPS, no wide tracking.
+4. **Follows the OS.** Light and dark come from `prefers-color-scheme`. No
+   theme toggle. Reduced motion, reduced transparency and increased contrast are handled.
+5. **Honest data.** Never show a number or verdict without ≥3 real comparables
+   (`MIN_COMPS`). Empty states say what's missing and what to do.
 
-## Signature pieces
-
-- **The board** (`components/home/HeroSearch`): the search form repaints it with the usual rent of the area and size being picked. It swings once when repainted, which says "this changed".
-- **The budget wall** (`components/home/BudgetWall`): every area is a small board; the ones the budget covers are painted.
-- **The market bar** (`ui/MarketBar`): track, darker band = the middle half of rents, tick = usual rent, square = this flat.
-
-## Words
-
-Plain words, sentence case, no em-dashes. "Usual rent" for the median (say "median" only on the data pages),
-"below / above usual", "to let", "a month". Buttons say what happens and where: "Contact on NoBroker", "Find flats".
-Errors say what went wrong and what to do. Rupees with `formatINR`; short form (₹42k, ₹1.2L) only on map pins.
-
-## Colour
+## Colour tokens (Tailwind names)
 
 | Token | Use | Light | Dark |
 | --- | --- | --- | --- |
-| `surface`, `surface-2`, `surface-3` | page, tinted section, card | #fafbfa, #f0f2f0, #fff | #101311, #171b18, #1c211e |
-| `label`, `label-2` | text, secondary text (both AA) | #151815, #555c56 | #eff2ef, #a9b1ab |
-| `label-3` | placeholders and large text only | #737a74 | #7f8882 |
-| `accent` + `on-accent` | the board, primary buttons, chosen filters | #ffc814 + #151815 | #ffcb1f + #151815 |
-| `good`, `bad` | below usual, above usual or destructive | #14733a, #bb2a1a | #57cf87, #ff8371 |
-| `warn` | caution | #8f4b00 | #ffb04d |
+| `surface` | page | #fff | #000 |
+| `surface-2` | alternating sections, grouped backgrounds | #f5f5f7 | #101012 |
+| `surface-3` | cards (via `.card`) | #fff | #1c1c1e |
+| `fill` / `fill-strong` | control backgrounds, hover rows, tracks | grey 12% / 20% | grey 24% / 36% |
+| `separator` | hairlines | black 10% | white 14% |
+| `label` | primary text | #1d1d1f | #f5f5f7 |
+| `label-2` | secondary text (≥4.5:1) | #6e6e73 | #a1a1a6 |
+| `label-3` | tertiary: placeholders, large/non-essential only | #86868b | #6e6e73 |
+| `accent` | buttons, links, focus | #0071e3 | #2997ff |
+| `good` | under market, success | #1a7f37 | #30d158 |
+| `bad` | over market, errors, destructive | #d70015 | #ff453a |
+| `warn` | caution | #b25000 | #ff9f0a |
 
-Yellow is never a text colour. Links are ink with a yellow underline (`.link`).
-Light and dark follow the OS. No hex in components (the photo viewer, always dark, is the exception).
+Use as `bg-surface-2`, `text-label-2`, `border-separator`, `bg-good/12`, and so on.
+**Never** hard-code hex colours in components.
 
-## Type
+## Type scale (utilities)
 
-Anek Latin (Ek Type, Mumbai), self-hosted, 50 KB, variable weight and width. Headings and prices are wide
-(`font-stretch` 105 to 112%), body is normal width. The rupee sign comes from Anek's Indian-script file.
+| Class | Size | Use |
+| --- | --- | --- |
+| `text-display` | 40→80px, 700, −0.028em | one per page max (home hero) |
+| `text-title-1` | 32→48px, 700 | page `h1` / section headlines |
+| `text-title-2` | 24→32px, 600 | section `h2` |
+| `text-title-3` | 21px, 600 | card titles, prices |
+| `text-headline` | 17px, 600 | list row titles, emphasis |
+| `text-lead` | 19→24px | intro paragraph under a title |
+| body (default) | 17px / 1.47 | paragraphs |
+| `text-callout` | 15px | dense secondary text |
+| `text-footnote` | 13px | metadata, nav links |
+| `text-caption` | 12px | chips, axis labels (minimum size) |
+| `text-eyebrow` | 13px 600 label-2 | small kicker above a hero title, sparingly |
 
-`text-display` (one per page), `text-title-1`, `text-title-2`, `text-title-3`, `text-headline`, `text-lead`, body,
-`text-callout`, `text-footnote`, `text-caption`. `price` for a price, `num` for any other figure.
+Add `num` (tabular figures) to every price, count and percentage. Use
+`text-balance` on headings. Keep paragraphs ≤ ~65ch (`max-w-2xl`).
 
-## Shape and layout
+## Components & classes
 
-- Radius: controls 10px, cards 14px, sheets and boards 18px. Small tags 7px. Nothing is a pill or a circle.
-- `<Container>` is 80rem wide with 16px gutters on phones. The header is fixed and 56px high; pages start at `pt-14` plus their own space.
-- Cards only for things you can open. Facts sit on the page, grouped by a gap or one rule.
-- Touch targets at least 40px, 44px for primary controls.
-
-## Components
-
-`.btn` (`-primary`, `-secondary`, `-sm`, `-lg`), `.toggle` (on = yellow, uses `aria-pressed`), `.field` with `.field-label`,
-`.card`, `.chip`, `.board`, `.link`. Icons: Phosphor only, from `/dist/ssr` in Server Components.
-
-`PropertyCard` is the one card for a flat, everywhere. `PhotoStrip` loads one photo until someone reaches for the
-strip. `PhotoGallery` is the flat's page: swipe on phones, one large and four small on wider screens, all at full size in a viewer.
+- **Layout:** `<Container>` (max-w-6xl, 20px gutters) or `<Container narrow>`
+  (max-w-3xl) for forms/text. The navbar is fixed and 56px tall: page tops use
+  `pt-28 sm:pt-32` (hero pages `pt-32 sm:pt-40`). Sections: `py-20 sm:py-28`,
+  alternate `bg-surface` / `bg-surface-2`. Pages render inside the layout's
+  `<main>`, so **don't add another `<main>`**; use `<div>`/`<section>`.
+- **Buttons:** `btn btn-primary` (one per view, the main action), `btn btn-secondary`,
+  sizes `btn-sm` / default / `btn-lg`. Pills, min 44px tall. Press = scale(0.97).
+  Text links: `link` or `link link-chevron` ("Browse flats ›") for secondary navigation.
+  Destructive: `btn btn-secondary text-bad`.
+- **Cards:** `card` (surface-3, 18px radius, soft shadow). Clickable cards add
+  `pressable` (press scale + hover lift). Large panels: `rounded-[var(--radius-panel)]`.
+- **Forms:** `field` on inputs/selects/textareas, `field-label` on labels. Every
+  input has a visible label. Errors in `text-bad text-footnote` under the field.
+- **Lists:** `card divide-y divide-separator overflow-hidden`; rows `px-5 py-4`,
+  hover `hover:bg-fill`, trailing `›` in `text-label-3`.
+- **Chips / badges:** `chip` (neutral). Verdicts always via `<VerdictPill>`.
+- **Segmented controls** (filters, tabs): a `bg-fill rounded-full p-1` track with
+  `rounded-full px-3 py-1.5 text-footnote` items; selected = `bg-surface-3 shadow-card text-label font-semibold`.
+- **Market data:** `<MarketBar median p25 p75 rent? count?>` whenever a median and
+  range are shown; `<VerdictPill verdict>` for under/at/over.
+- **Translucent chrome:** `material` (blur + saturate). Only for floating layers
+  (navbar, sticky bars, overlays on images), never for content cards.
+- **Empty states:** centered, `text-title-3` + one `text-label-2` sentence + one action.
+- **Icons:** inline SVG, stroke 1.6–2, `currentColor`, sized to adjacent text. Icon-only
+  buttons get `aria-label` and a ≥36px hit area.
 
 ## Motion
 
-Only to show that something changed or to answer a press: the board's swing, a sheet sliding in, a button
-giving 3%. `transform` and `opacity` only, under 300ms (the swing is 900ms). Nothing moves on scroll.
-Reduced motion turns it off.
+Curves: `--ease-out` (enter / most UI), `--ease-in-out` (on-screen movement),
+`--ease-drawer` (sheets). Durations: press 160ms, small UI 200ms, panels 250ms.
+Write `ease-[var(--ease-out)]` in Tailwind.
+
+- Animate only `transform` and `opacity` (blur ≤ 20px if needed). Never `transition-all`.
+- Never animate from `scale(0)`; start at `scale(0.95–0.98)` + `opacity: 0`.
+- Menus/popovers grow from their trigger (`origin-top-right` etc.); modals stay centered.
+- Frequently used UI (filters, list navigation, typing) has **no** entrance animation.
+- `<Reveal>` (fade + 16px lift, once) is for **marketing sections only** (home,
+  landing sections), with 50–80ms stagger. Never on dashboards, forms or lists people use daily.
+- `.pop-in` gives small surfaces (menus, inline results) a CSS `@starting-style` entrance.
+- Hover effects only for `(hover: hover)` devices (Tailwind v4 `hover:` already is).
+- Reduced motion: transforms removed, opacity kept (handled globally).
+
+## Copy
+
+Plain, specific, sentence case. Buttons say what happens ("Check a rent",
+"Save flat", "Send application"), never "Submit" or "Initialize". No jargon
+("Authenticate session", "registry"). Errors say what went wrong and how to fix it.
+Numbers: `formatINR`, "/mo", "sq ft", tabular figures.

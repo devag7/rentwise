@@ -1,102 +1,170 @@
 import Link from 'next/link';
-import type { Metadata } from 'next';
-import { ListBullets, MapTrifold } from '@phosphor-icons/react/dist/ssr';
-import SearchBar from './SearchBar';
-import SortSelect from './SortSelect';
-import FlatsMap from './FlatsMap';
-import PropertyCard from '@/components/PropertyCard';
+import FilterBar from '@/components/FilterBar';
+import PropertiesList from './PropertiesList';
 import WatchArea from '@/components/WatchArea';
-import { areaSlug } from '@/utils/market';
-import { describeSearch, parseFilters } from '@/utils/flatFilters';
-import { searchFlats } from '@/utils/flats';
-import { getCachedListedAreas } from '@/utils/cachedReads';
+import Container from '@/components/ui/Container';
+import { createPublicClient } from '@/utils/supabase/public';
+import { marketKey, getVerdict } from '@/utils/market';
+import { listingPhoto } from '@/utils/display';
+import { CARD_COLUMNS, toProperty, queryActive } from '@/utils/listings';
+import {
+    getCachedMarketStats, getCachedHiddenPropertyIds, getCachedListedAreas, getCachedActiveListingCount,
+} from '@/utils/cachedReads';
 
-type Params = { [key: string]: string | string[] | undefined };
-const reader = (params: Params) => (k: string) => { const v = params[k]; return Array.isArray(v) ? v[0] : v; };
-
-export const metadata: Metadata = {
-    title: 'Flats for rent in Bangalore, with the usual rent on each',
+export const metadata = {
+    title: 'Flats for rent in Bangalore with fair-rent verdicts',
     description:
-        'Browse Bangalore flats for rent by area, budget and size. Each one shows its photos, deposit and maintenance, and how its rent compares with similar flats nearby. Free, no login.',
+        'Browse Bangalore rental listings priced against real market comparables. Filter by area, budget, BHK and market verdict — no brokers, no login needed.',
     alternates: { canonical: '/properties' },
 };
 
-/** Flats on the map at once. */
-const MAP_PAGE = 10;
+const PAGE_SIZE = 48;
+// Verdict filtering happens after the SQL query, so fetch a bounded window.
+const FETCH_WINDOW = 400;
+
+type Params = { [key: string]: string | string[] | undefined };
+const str = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || '';
 
 export default async function Properties({ searchParams }: { searchParams: Promise<Params> }) {
     const params = await searchParams;
-    const get = reader(params);
-    const filters = parseFilters(get);
-    const onMap = get('view') === 'map';
+    const supabase = createPublicClient();
 
-    const [{ flats, total }, areas] = await Promise.all([
-        searchFlats(onMap ? { ...filters, page: MAP_PAGE } : filters),
+    const area_id = str(params.area_id);
+    const property_type = str(params.property_type);
+    const min_rent = str(params.min_rent);
+    const max_rent = str(params.max_rent);
+    const furnishing_status = str(params.furnishing_status);
+    const parking = str(params.parking);
+    const source = str(params.source);
+    const sort_by = str(params.sort_by) || 'newest';
+    const verdict_filter = str(params.verdict);
+    const posted_within = str(params.posted_within);
+    const page = Math.max(1, parseInt(str(params.page) || '1') || 1);
+
+    // Server Component: runs once per request, not in a render loop.
+    // eslint-disable-next-line react-hooks/purity
+    const now = Date.now();
+
+    const listingsPromise = queryActive((activeOnly) => {
+        let q = supabase.from('properties').select(CARD_COLUMNS);
+        if (activeOnly) q = q.eq('is_active', true);
+        if (/^\d+$/.test(area_id)) q = q.eq('area_id', area_id);
+        if (property_type) q = q.eq('property_type', property_type);
+        if (/^\d+$/.test(min_rent)) q = q.gte('rent', min_rent);
+        if (/^\d+$/.test(max_rent)) q = q.lte('rent', max_rent);
+        if (furnishing_status) q = q.eq('furnishing_status', furnishing_status);
+        if (parking === 'true') q = q.eq('parking', true);
+        if (source) q = q.eq('source', source);
+        if (/^\d+$/.test(posted_within)) {
+            q = q.gte('created_at', new Date(now - parseInt(posted_within) * 86400000).toISOString());
+        }
+        if (sort_by === 'price_asc') q = q.order('rent', { ascending: true });
+        else if (sort_by === 'price_desc') q = q.order('rent', { ascending: false });
+        else if (sort_by === 'size_desc') q = q.order('size', { ascending: false, nullsFirst: false });
+        else q = q.order('created_at', { ascending: false });
+        return q.limit(FETCH_WINDOW);
+    });
+
+    // Medians come from the full active inventory (a DB view), so verdicts
+    // aren't distorted by whatever filters the user applied. These four reads
+    // are the same for every visitor, so they come from the shared cache.
+    const [{ data }, marketStats, hiddenIds, areas, totalActive] = await Promise.all([
+        listingsPromise,
+        getCachedMarketStats(),
+        getCachedHiddenPropertyIds(),
         getCachedListedAreas(),
+        getCachedActiveListingCount(),
     ]);
-    const area = areas.find((a) => a.area_id === filters.area);
-    const slug = area && areaSlug(area.name);
+    const hidden = new Set(hiddenIds);
 
-    const href = (changes: Record<string, string | null>) => {
-        const next = new URLSearchParams(Object.entries(params).flatMap(([k]) => { const v = get(k); return v ? [[k, v]] : []; }));
-        for (const [k, v] of Object.entries(changes)) if (v) next.set(k, v); else next.delete(k);
-        const qs = next.toString();
-        return `/properties${qs ? `?${qs}` : ''}`;
-    };
+    let listings = ((data || []) as Record<string, unknown>[])
+        .map(toProperty)
+        .filter(p => !hidden.has(p.property_id));
+    // Default order (stable, so still newest-first within each group): flats with real
+    // photos first; prices 75%+ away from the market (usually mislabelled) after normal ones.
+    if (sort_by === 'newest') {
+        const rank = (p: (typeof listings)[number]) => {
+            const v = getVerdict(p.rent, marketStats[marketKey(p.area_id, p.property_type)]);
+            return (listingPhoto(p.image_url) ? 0 : 2) + (v && v.percent >= 75 ? 1 : 0);
+        };
+        listings = listings.map((p, i) => ({ p, i, r: rank(p) })).sort((a, b) => a.r - b.r || a.i - b.i).map(x => x.p);
+    }
+
+    const want = { under: 'UNDER MARKET', over: 'OVER MARKET', at: 'AT MARKET' }[verdict_filter];
+    if (want) {
+        listings = listings.filter(p =>
+            getVerdict(p.rent, marketStats[marketKey(p.area_id, p.property_type)])?.label === want
+        );
+    }
+
+    const underMarketNow = listings.filter(p =>
+        getVerdict(p.rent, marketStats[marketKey(p.area_id, p.property_type)])?.label === 'UNDER MARKET'
+    ).length;
+
+    const shown = listings.slice(0, page * PAGE_SIZE);
+    const hasMore = listings.length > shown.length;
+    const nextParams = new URLSearchParams(
+        Object.entries(params).flatMap(([k, v]) => (v ? [[k, str(v)]] : []))
+    );
+    nextParams.set('page', String(page + 1));
 
     return (
-        <div className="pb-24 pt-14">
-            <SearchBar areas={areas} total={total} />
-
-            <div className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 sm:pt-7">
-                <header>
-                    <h1 className="text-title-2">{describeSearch(filters, area?.name)}</h1>
-                    <div className="mt-2 flex items-center justify-between gap-4">
-                        <p className="text-callout text-label-2 num" aria-live="polite">
-                            {total.toLocaleString('en-IN')} {total === 1 ? 'flat' : 'flats'}
-                            {onMap && total > flats.length ? `, first ${flats.length} on the map` : ''}
-                            {slug && <span className="max-sm:hidden">. <Link href={`/bangalore/rent/${slug}`} className="link">Usual rents in {area.name}</Link></span>}
-                        </p>
-                        <div className="flex shrink-0 items-center gap-2">
-                        {!onMap && <SortSelect value={filters.sort} />}
-                        <Link href={href({ view: onMap ? null : 'map', page: null })} scroll={false} prefetch={false} className="toggle min-h-11">
-                            {onMap ? <ListBullets size={20} aria-hidden /> : <MapTrifold size={20} aria-hidden />}
-                            {onMap ? 'List' : 'Map'}
-                        </Link>
-                        </div>
-                    </div>
+        <div className="pt-28 pb-24 sm:pt-32">
+            <Container>
+                <header className="max-w-3xl">
+                    <h1 className="text-title-1 text-balance">Flats for rent in Bangalore</h1>
+                    <p className="mt-3 text-lead text-label-2 text-balance">
+                        Every rent is compared with real flats of the same size in the same area.
+                    </p>
+                    {/* Phones: one line instead of the stat cards. */}
+                    <p className="mt-3 text-footnote text-label-2 num sm:hidden">
+                        {totalActive.toLocaleString('en-IN')} live ·{' '}
+                        <span className="font-semibold text-good">{underMarketNow.toLocaleString('en-IN')} under market</span> here
+                    </p>
                 </header>
 
-                {flats.length === 0 ? (
-                    <div className="mt-6 rounded-[var(--radius-panel)] bg-surface-2 px-6 py-16 text-center">
-                        <h2 className="text-title-3">No flats match these filters</h2>
-                        <p className="mx-auto mt-2 max-w-md text-label-2">
-                            Try a higher rent or a nearby area, or leave your email below and we will write when a match is listed.
-                        </p>
-                        <Link href="/properties" className="btn btn-primary mt-6">Clear filters</Link>
+                <dl className="card mt-8 hidden grid-cols-3 divide-x divide-separator sm:grid">
+                    <div className="min-w-0 px-4 py-4 sm:px-6 sm:py-5">
+                        <dt className="text-footnote text-label-2">Live listings</dt>
+                        <dd className="mt-1 text-title-2 num">{totalActive.toLocaleString('en-IN')}</dd>
                     </div>
-                ) : onMap ? (
-                    <div className="mt-5"><FlatsMap properties={flats} /></div>
-                ) : (
-                    <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                        {flats.map((p, i) => <PropertyCard key={p.property_id} property={p} priority={i < 2} />)}
+                    <div className="min-w-0 px-4 py-4 sm:px-6 sm:py-5">
+                        <dt className="text-footnote text-label-2">Under market in these results</dt>
+                        <dd className="mt-1 text-title-2 text-good num">{underMarketNow.toLocaleString('en-IN')}</dd>
                     </div>
+                    <div className="min-w-0 px-4 py-4 sm:px-6 sm:py-5">
+                        <dt className="text-footnote text-label-2">Markets with enough data</dt>
+                        <dd className="mt-1 text-title-2 num">{Object.keys(marketStats).length.toLocaleString('en-IN')}</dd>
+                    </div>
+                </dl>
+
+                <div className="mt-6 sm:mt-8">
+                    <FilterBar areas={areas} />
+                </div>
+
+                {/^\d+$/.test(area_id) && (
+                    <p className="mt-6 text-callout text-label-2">
+                        Not the right flat yet?{' '}
+                        <a href="#alerts" className="link link-chevron">Get emails for new matches</a>
+                    </p>
                 )}
 
-                {!onMap && flats.length < total && filters.page < MAP_PAGE && (
-                    <div className="mt-10 flex justify-center">
-                        <Link href={href({ page: String(filters.page + 1) })} scroll={false} prefetch={false} className="btn btn-secondary">
+                <PropertiesList properties={shown} total={listings.length} marketStats={marketStats} />
+
+                {hasMore && (
+                    <div className="mt-12 flex justify-center">
+                        <Link href={`/properties?${nextParams.toString()}`} scroll={false} className="btn btn-secondary">
                             Show more flats
                         </Link>
                     </div>
                 )}
 
                 <WatchArea
-                    key={`${filters.area}|${filters.sizes}|${filters.max}`}
+                    key={`${area_id}|${property_type}|${max_rent}`}
                     areas={areas}
-                    initial={{ areaId: area ? String(area.area_id) : '', bhk: filters.sizes.length === 1 ? filters.sizes[0] : '', maxRent: filters.max ? String(filters.max) : '' }}
+                    initial={{ areaId: /^\d+$/.test(area_id) ? area_id : '', bhk: property_type, maxRent: /^\d+$/.test(max_rent) ? max_rent : '' }}
                 />
-            </div>
+            </Container>
         </div>
     );
 }

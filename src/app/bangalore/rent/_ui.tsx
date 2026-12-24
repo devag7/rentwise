@@ -68,11 +68,11 @@ export function SectionLabel({ children }: { children: React.ReactNode }) {
     return <h2 className="text-title-2 mb-5">{children}</h2>;
 }
 
-export function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
+export function Stat({ label, value, sub, accent }: { label: string; value: string; sub?: string; accent?: boolean }) {
     return (
         <div className="card min-w-0 p-5">
             <p className="text-footnote text-label-2">{label}</p>
-            <p className="mt-1 text-title-2 num break-words">{value}</p>
+            <p className={`mt-1 text-title-2 num break-words ${accent ? 'text-accent' : ''}`}>{value}</p>
             {sub && <p className="mt-1 text-caption text-label-2">{sub}</p>}
         </div>
     );

@@ -1,128 +1,223 @@
 import Link from 'next/link';
-import HeroSearch, { type HeroArea, type Usual } from '@/components/home/HeroSearch';
-import BudgetWall, { type WallArea } from '@/components/home/BudgetWall';
+import { createPublicClient } from '@/utils/supabase/public';
+import {
+  getMarketStats, getActiveListingCount, marketKey, areaSlug, formatINR, getVerdict, MIN_COMPS,
+} from '@/utils/market';
+import { getAreas, queryActive, CARD_COLUMNS, toProperty } from '@/utils/listings';
+import { getHiddenPropertyIds } from '@/utils/reports';
+import { listingPhoto } from '@/utils/display';
 import Container from '@/components/ui/Container';
+import Reveal from '@/components/ui/Reveal';
+import MarketBar from '@/components/ui/MarketBar';
 import PropertyCard from '@/components/PropertyCard';
-import { BHK_TYPES, areaSlug, marketKey } from '@/utils/market';
-import { getCachedListedAreas, getCachedMarketStats } from '@/utils/cachedReads';
-import { parseFilters } from '@/utils/flatFilters';
-import { searchFlats } from '@/utils/flats';
 
 export const revalidate = 1800;
 
 // The home page had no canonical (every other indexable page sets its own); the root layout's metadataBase makes this absolute.
 export const metadata = { alternates: { canonical: '/' } };
 
-/** Flats well under the usual rent, with photos. */
-const BELOW_USUAL = parseFilters((k) => ({ verdict: 'under', photos: 'true' })[k]);
+const PRINCIPLES = [
+  {
+    title: 'Real comparables',
+    body: 'Each flat is compared with live listings of the same size in the same area. With fewer than three, we say so instead of guessing.',
+  },
+  {
+    title: 'Nothing invented',
+    body: 'Missing details stay blank. Listings expire after two weeks unseen. Three reports from renters hide a listing.',
+  },
+  {
+    title: 'No login to browse',
+    body: 'Search, map, check a rent and get area alerts without an account. Owners list directly — no brokerage.',
+  },
+];
+
+const SIZES = ['1RK', '1BHK', '2BHK', '3BHK', '4BHK'];
 
 export default async function Home() {
-  const [stats, listed, below] = await Promise.all([getCachedMarketStats(), getCachedListedAreas(), searchFlats(BELOW_USUAL)]);
+  const supabase = createPublicClient();
+  const [stats, active, areas, hidden, { data: rows }] = await Promise.all([
+    getMarketStats(supabase),
+    getActiveListingCount(supabase),
+    getAreas(supabase),
+    getHiddenPropertyIds(supabase),
+    queryActive((activeOnly) => {
+      const q = supabase.from('properties').select(CARD_COLUMNS);
+      return (activeOnly ? q.eq('is_active', true) : q).order('created_at', { ascending: false }).limit(600);
+    }),
+  ]);
+  const markets = Object.values(stats).filter(s => s.count >= MIN_COMPS).length;
+  const listings = ((rows || []) as Record<string, unknown>[]).map(toProperty).filter(p => !hidden.has(p.property_id));
 
-  const areas: HeroArea[] = listed.map((a) => ({
-    id: a.area_id,
-    name: a.name,
-    usual: Object.fromEntries(BHK_TYPES.flatMap((size) => {
-      const m = stats[marketKey(a.area_id, size)];
-      return m ? [[size, [m.median, m.p25 ?? null, m.p75 ?? null, m.count] satisfies Usual]] : [];
-    })),
-  }));
-  const busiest = areas.filter((a) => a.usual['2BHK']).sort((a, b) => b.usual['2BHK'][3] - a.usual['2BHK'][3])[0];
-  const wall: WallArea[] = areas
-    .filter((a) => areaSlug(a.name) && Object.keys(a.usual).length > 0)
-    .map((a) => ({ name: a.name, slug: areaSlug(a.name), usual: Object.fromEntries(Object.entries(a.usual).map(([size, u]) => [size, u[0]])) }));
+  // Best deals: under the market median, with a real photo. Savings past 45% are
+  // usually a mislabelled listing (wrong BHK or a room, not a flat), so they're
+  // not showcased; deeper markets (more comparables) first, then biggest saving.
+  const deals = listings
+    .map(p => ({ p, v: getVerdict(p.rent, stats[marketKey(p.area_id, p.property_type)]) }))
+    .filter(({ p, v }) => v?.label === 'UNDER MARKET' && v.percent >= 10 && v.percent <= 45 && listingPhoto(p.image_url))
+    .sort((a, b) => Math.min(b.v!.count, 10) - Math.min(a.v!.count, 10) || b.v!.percent - a.v!.percent)
+    .slice(0, 6);
 
-  // One flat per building and at most two per area, so the row shows the city and not one agent's upload.
-  const seen = new Map<string, number>();
-  const deals = below.flats.filter((p) => {
-    const once = (key: string, max: number) => { const n = seen.get(key) ?? 0; seen.set(key, n + 1); return n < max; };
-    return once(`b:${p.society ?? p.address}`, 1) && once(`a:${p.area_id}`, 2);
-  }).slice(0, 8);
+  // Areas with live listings, busiest first.
+  const counts = new Map<number, number>();
+  for (const p of listings) if (p.area_id != null) counts.set(p.area_id, (counts.get(p.area_id) ?? 0) + 1);
+  const areaTiles = areas
+    .filter(a => counts.has(a.area_id) && areaSlug(a.name))
+    .map(a => ({ ...a, count: counts.get(a.area_id)!, twoBhk: stats[marketKey(a.area_id, '2BHK')] }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 8);
+  const searchAreas = areas.filter(a => counts.has(a.area_id));
+
+  // Signature: the busiest 2BHK market, drawn.
+  const featured = areas
+    .map(a => ({ ...a, stat: stats[marketKey(a.area_id, '2BHK')] }))
+    .filter(a => a.stat && a.stat.count >= MIN_COMPS && areaSlug(a.name))
+    .sort((a, b) => b.stat!.count - a.stat!.count)[0];
 
   return (
     <>
-      <section className="pb-14 pt-20 sm:pb-20 sm:pt-24">
+      {/* Hero + search */}
+      <section className="pt-32 pb-16 sm:pt-40 sm:pb-20 text-center">
         <Container>
-          <HeroSearch areas={areas} start={busiest ? { area: busiest.id, size: '2BHK' } : null}>
-            <h1 className="text-display text-balance">Flats for rent in Bangalore, with the usual rent on each</h1>
-            <p className="mt-4 max-w-xl text-lead text-label-2">
-              See what similar flats nearby rent for before you call the owner.
+          <p className="text-eyebrow mb-4">Bangalore rent index</p>
+          <h1 className="text-display mx-auto max-w-4xl text-balance">
+            Know what a flat is really worth.
+          </h1>
+          <p className="text-lead mx-auto mt-6 max-w-2xl text-label-2 text-balance">
+            Every listing is priced against real flats of the same size in the same area — under market, at market or over, with the numbers to show for it.
+          </p>
+
+          <form action="/properties" method="get" className="card mx-auto mt-10 flex max-w-3xl flex-col gap-3 p-3 text-left sm:flex-row sm:items-center sm:rounded-full sm:p-2">
+            <label className="sr-only" htmlFor="hero-area">Area</label>
+            <select id="hero-area" name="area_id" defaultValue="" className="field min-w-0 flex-1 sm:rounded-full sm:border-0 sm:bg-transparent">
+              <option value="">All areas</option>
+              {searchAreas.map(a => <option key={a.area_id} value={a.area_id}>{a.name}</option>)}
+            </select>
+            <span aria-hidden className="hidden h-6 w-px bg-separator sm:block" />
+            <label className="sr-only" htmlFor="hero-size">Size</label>
+            <select id="hero-size" name="property_type" defaultValue="" className="field min-w-0 sm:w-40 sm:rounded-full sm:border-0 sm:bg-transparent">
+              <option value="">Any size</option>
+              {SIZES.map(s => <option key={s} value={s}>{s}</option>)}
+            </select>
+            <button type="submit" className="btn btn-primary sm:px-7">Find flats</button>
+          </form>
+
+          <div className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row sm:gap-6">
+            <Link href="/check" className="link link-chevron text-callout">Already found one? Check if the rent is fair</Link>
+          </div>
+          {active > 0 && (
+            <p className="mt-8 text-footnote text-label-2 num">
+              {active.toLocaleString('en-IN')} live listings · {markets} markets with enough data · updated daily
             </p>
-          </HeroSearch>
+          )}
         </Container>
       </section>
 
+      {/* Best deals right now */}
       {deals.length > 0 && (
-        <section className="pb-16 sm:pb-24" aria-labelledby="below-heading">
+        <section className="pb-20 sm:pb-28">
           <Container>
-            <h2 id="below-heading" className="text-title-1">Below the usual rent today</h2>
-            <p className="mt-2 max-w-xl text-label-2">
-              Real photos, and at least 5% less than similar flats in the same area.
-            </p>
-            <Link href="/properties?verdict=under" className="link mt-3 inline-block">See all below usual rent</Link>
-          </Container>
-          <ul className="scrollbar-hide mt-5 flex snap-x snap-proximity gap-4 overflow-x-auto pb-3 pt-1 [--edge:max(1rem,calc((100vw-80rem)/2+1.5rem))] px-(--edge) scroll-px-(--edge) sm:gap-5 sm:max-xl:[--edge:1.5rem]">
-            {deals.map((p, i) => (
-              <li key={p.property_id} className="w-[17.5rem] shrink-0 snap-start sm:w-[19rem]"><PropertyCard property={p} priority={i < 2} /></li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {wall.length > 0 && (
-        <section className="bg-surface-2 py-16 sm:py-24" aria-labelledby="wall-heading">
-          <Container>
-            <h2 id="wall-heading" className="text-title-1 text-balance">Where your budget is enough</h2>
-            <p className="mt-2 max-w-xl text-label-2">Move the slider. An area turns yellow when its usual rent fits.</p>
-            <BudgetWall areas={wall} />
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <h2 className="text-title-2">Below market right now.</h2>
+                <p className="mt-2 text-callout text-label-2">Flats asking well under what similar ones nearby ask.</p>
+              </div>
+              <Link href="/properties?verdict=under" className="link link-chevron text-callout">All below-market flats</Link>
+            </div>
+            <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {deals.map(({ p }, i) => (
+                <PropertyCard key={p.property_id} property={p} marketStat={stats[marketKey(p.area_id, p.property_type)]} priority={i < 3} />
+              ))}
+            </div>
           </Container>
         </section>
       )}
 
-      <section className="py-16 sm:py-24" aria-labelledby="check-heading">
+      {/* Browse by area */}
+      {areaTiles.length > 0 && (
+        <section className="bg-surface-2 py-20 sm:py-28">
+          <Container>
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <h2 className="text-title-2">Browse by area.</h2>
+              <Link href="/bangalore/rent" className="link link-chevron text-callout">All areas</Link>
+            </div>
+            <ul className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {areaTiles.map(a => (
+                <li key={a.area_id}>
+                  <Link
+                    href={`/properties?area_id=${a.area_id}`}
+                    className="card pressable flex h-full flex-col justify-between gap-6 p-5"
+                  >
+                    <span className="text-headline">{a.name}</span>
+                    <span className="flex items-baseline justify-between gap-2 text-footnote text-label-2">
+                      <span className="num">{a.count} {a.count === 1 ? 'flat' : 'flats'}</span>
+                      {a.twoBhk && a.twoBhk.count >= MIN_COMPS && (
+                        <span className="num">2BHK typical <span className="font-semibold text-label">{formatINR(a.twoBhk.median)}</span></span>
+                      )}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Container>
+        </section>
+      )}
+
+      {/* Signature: a real market, drawn */}
+      {featured?.stat && (
+        <section className="py-20 sm:py-28">
+          <Container>
+            <Reveal className="card mx-auto max-w-3xl p-6 sm:p-10">
+              <p className="text-eyebrow">How we judge a rent</p>
+              <div className="mt-2 flex flex-wrap items-baseline justify-between gap-2">
+                <h2 className="text-title-3">2BHK in {featured.name}</h2>
+                <p className="text-footnote text-label-2 num">{featured.stat.count} live listings</p>
+              </div>
+              <p className="mt-1 text-callout text-label-2">
+                Half of these flats ask less than <span className="font-semibold text-label num">{formatINR(featured.stat.median)}</span> a month.
+              </p>
+              <MarketBar
+                className="mt-8"
+                median={featured.stat.median}
+                p25={featured.stat.p25}
+                p75={featured.stat.p75}
+                count={featured.stat.count}
+              />
+              <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-separator pt-6">
+                <p className="text-callout text-label-2">The dark band is the typical range; the line is the median.</p>
+                <Link href={`/bangalore/rent/${areaSlug(featured.name)}/2bhk`} className="link link-chevron text-callout">See this market</Link>
+              </div>
+            </Reveal>
+          </Container>
+        </section>
+      )}
+
+      {/* How it works */}
+      <section className="bg-surface-2 py-20 sm:py-28">
         <Container>
-          <div className="grid gap-x-14 gap-y-12 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
-            <div>
-              <h2 id="check-heading" className="text-title-1 text-balance">Already have a flat in mind?</h2>
-              <p className="mt-2 max-w-xl text-label-2">Type its size, area and rent, or paste its link. You get the usual rent there and cheaper flats nearby.</p>
-              <form action="/check" method="get" className="mt-6 max-w-xl">
-                <label className="field-label" htmlFor="home-check">The flat</label>
-                <div className="flex flex-col gap-3 sm:flex-row">
-                  <input id="home-check" name="q" required maxLength={300} placeholder="2BHK HSR Layout 42000" className="field min-h-[52px] min-w-0 flex-1" />
-                  <button type="submit" className="btn btn-secondary btn-lg">Check the rent</button>
-                </div>
-              </form>
-            </div>
-            <div>
-              <h2 className="text-title-3">How a price is judged</h2>
-              <dl className="mt-4 space-y-5 text-callout">
-                <div>
-                  <dt className="font-semibold">Compared with real flats</dt>
-                  <dd className="mt-0.5 text-label-2">Same size, same area, to let now. With fewer than three to compare, we say so and give no verdict.</dd>
-                </div>
-                <div>
-                  <dt className="font-semibold">Taken down when it&apos;s gone</dt>
-                  <dd className="mt-0.5 text-label-2">Each flat is checked against its own listing. One that disappears there disappears here too.</dd>
-                </div>
-                <div>
-                  <dt className="font-semibold">Missing details stay missing</dt>
-                  <dd className="mt-0.5 text-label-2">If the owner didn&apos;t give the deposit or the size, you see that it isn&apos;t given.</dd>
-                </div>
-              </dl>
-            </div>
+          <Reveal>
+            <h2 className="text-title-1 max-w-2xl">Data, not broker talk.</h2>
+          </Reveal>
+          <div className="mt-12 grid gap-5 md:grid-cols-3">
+            {PRINCIPLES.map((p, i) => (
+              <Reveal key={p.title} delay={i * 70} className="card p-7">
+                <h3 className="text-title-3">{p.title}</h3>
+                <p className="mt-3 text-label-2">{p.body}</p>
+              </Reveal>
+            ))}
           </div>
         </Container>
       </section>
 
-      <section className="pb-20 sm:pb-28" aria-labelledby="owner-heading">
-        <Container>
-          <div className="flex flex-col items-start gap-6 rounded-[var(--radius-panel)] bg-surface-2 p-6 sm:flex-row sm:items-center sm:justify-between sm:p-10">
-            <div>
-              <h2 id="owner-heading" className="text-title-2">Have a flat to let?</h2>
-              <p className="mt-1.5 max-w-lg text-label-2">List it free. Tenants write to you directly, and nobody takes a month&apos;s rent as brokerage.</p>
-            </div>
-            <Link href="/register/landlord" className="btn btn-primary btn-lg shrink-0">List your flat</Link>
-          </div>
+      {/* Closing CTA */}
+      <section className="py-20 text-center sm:py-28">
+        <Container narrow>
+          <Reveal>
+            <h2 className="text-title-1 text-balance">Got a flat in mind?</h2>
+            <p className="mt-4 text-lead text-label-2 text-balance">
+              Paste the listing link or type “2BHK HSR 42k”. See the market median, the comparables behind it and cheaper flats nearby.
+            </p>
+            <Link href="/check" className="btn btn-primary btn-lg mt-10">Check a rent</Link>
+          </Reveal>
         </Container>
       </section>
     </>

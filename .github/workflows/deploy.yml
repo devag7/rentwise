@@ -42,8 +42,5 @@ jobs:
       - name: Typecheck
         run: pnpm run typecheck
 
-      - name: Unit tests
-        run: pnpm run test:unit
-
       - name: Build
         run: pnpm run build

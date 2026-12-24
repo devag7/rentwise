@@ -18,7 +18,7 @@ export default function AffordabilityCalculator({ monthlyRent }: Props) {
     const tone = rentToIncomeRatio <= 30
         ? { text: 'Comfortable: rent is 30% of your pay or less.', fg: 'text-good', bar: 'bg-good' }
         : rentToIncomeRatio <= 40
-            ? { text: 'A stretch: rent is 30 to 40% of your pay.', fg: 'text-warn', bar: 'bg-warn' }
+            ? { text: 'A stretch: rent is 30–40% of your pay.', fg: 'text-warn', bar: 'bg-warn' }
             : { text: 'Too high: rent is over 40% of your pay.', fg: 'text-bad', bar: 'bg-bad' };
 
     const formatCurrency = (val: string) => {

@@ -85,7 +85,7 @@ export default async function BangaloreRentIndex() {
     }
     faqs.push({
         q: 'How are these rents calculated?',
-        a: 'Each figure is the median asking rent of live listings on NoBroker, refreshed through the day. ' +
+        a: 'Each figure is the median asking rent of live listings from NoBroker and MagicBricks, refreshed daily. ' +
             'An area and flat size gets a number only when it has at least 3 live listings; with fewer, RentWise shows "Too few listings" instead of an estimate.',
     });
 
@@ -107,7 +107,7 @@ export default async function BangaloreRentIndex() {
     };
 
     return (
-        <div className="pt-22 pb-24 sm:pt-26 sm:pb-32">
+        <div className="pt-28 pb-24 sm:pt-32 sm:pb-32">
             <JsonLd data={breadcrumbJsonLd(BASE_URL, crumbs)} />
             {rows.length > 0 && <JsonLd data={itemList} />}
             <JsonLd data={faqJsonLd(faqs)} />
@@ -187,7 +187,7 @@ export default async function BangaloreRentIndex() {
                             <li key={r.area_id} className="card min-w-0 overflow-hidden">
                                 <Link
                                     href={`/bangalore/rent/${r.slug}`}
-                                    className="flex items-center justify-between gap-3 px-5 pt-5 pb-3 transition-colors hover:underline decoration-accent decoration-[3px] underline-offset-4"
+                                    className="flex items-center justify-between gap-3 px-5 pt-5 pb-3 transition-colors hover:text-accent"
                                 >
                                     <h3 className="text-title-3 truncate">{r.name}</h3>
                                     <span aria-hidden className="text-label-3">›</span>
