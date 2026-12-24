@@ -12,7 +12,7 @@ import PropertyCard from '@/components/PropertyCard';
 import ShareListing from '@/components/property/ShareListing';
 import PhotoGallery from '@/components/property/PhotoGallery';
 import ReportListing from '@/components/property/ReportListing';
-import { createPublicClient } from '@/utils/supabase/public';
+import { createPublicClient, stopOnError } from '@/utils/supabase/public';
 import { areaSlug, getMarketStats, marketKey, getVerdict, formatINR } from '@/utils/market';
 import { listingPhotos, listingTitle, sourceSite, isBuildingPage, seenAgo, suitsLine } from '@/utils/display';
 import MarketBar from '@/components/ui/MarketBar';
@@ -32,11 +32,12 @@ const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://rentwise.devshipit
 
 const getProperty = cache(async (id: string) => {
     if (!/^\d+$/.test(id)) return null;
-    const { data } = await createPublicClient()
+    const { data, error } = await createPublicClient()
         .from('properties')
         .select('*, areas ( name )')
         .eq('property_id', id)
         .maybeSingle();
+    stopOnError(error);
     return data ? toProperty(data) as ReturnType<typeof toProperty> & Record<string, unknown> : null;
 });
 
