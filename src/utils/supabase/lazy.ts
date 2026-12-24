@@ -4,5 +4,6 @@
  */
 export const getClient = () => import('./client').then((m) => m.createClient());
 
-/** True when this browser holds a sign-in, so there is a session worth reading. */
-export const mayHaveSession = () => /(?:^|;\s*)sb-[^=]+-auth-token/.test(document.cookie);
+/** True when this browser holds a sign-in, or has just come from a link in an email that makes one. */
+export const mayHaveSession = () =>
+    /(?:^|;\s*)sb-[^=]+-auth-token(?:\.\d+)?=/.test(document.cookie) || /[?&]code=/.test(location.search) || /access_token=/.test(location.hash);
