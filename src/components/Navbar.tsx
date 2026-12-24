@@ -12,7 +12,7 @@ const LINKS = [
     { href: '/properties', label: 'Flats' },
     { href: '/bangalore/rent', label: 'Areas' },
     { href: '/insights', label: 'Rent index' },
-    { href: '/data', label: 'Open data' },
+    { href: '/list-your-flat', label: 'List your flat' },
 ];
 
 export default function Navbar() {
