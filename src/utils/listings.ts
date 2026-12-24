@@ -41,12 +41,6 @@ export async function getAreas(supabase: SupabaseClient): Promise<{ area_id: num
     return (data || []) as { area_id: number; name: string }[];
 }
 
-/** The view or table isn't in this database (yet). */
-export function isMissingRelation(error: unknown): boolean {
-    const code = (error as { code?: string } | null)?.code;
-    return code === 'PGRST205' || code === '42P01';
-}
-
 export interface ListedArea { area_id: number; name: string; flats: number }
 
 /** Areas with something to let, with how much (no empty choices in filters). */

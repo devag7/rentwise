@@ -1,8 +1,9 @@
 import { unstable_cache } from 'next/cache';
 import type { Property } from '@/components/PropertyCard';
-import { createPublicClient, hasSupabaseEnv } from '@/utils/supabase/public';
-import { CARD_COLUMNS, isMissingRelation, queryActive, toProperty } from '@/utils/listings';
-import { getMarketStats, getVerdict, marketKey } from '@/utils/market';
+import { createPublicClient, hasSupabaseEnv, isMissingRelation } from '@/utils/supabase/public';
+import { CARD_COLUMNS, queryActive, toProperty } from '@/utils/listings';
+import { getVerdict, marketKey } from '@/utils/market';
+import { getCachedMarketStats } from '@/utils/cachedReads';
 import { getHiddenPropertyIds } from '@/utils/reports';
 import { listingPhotos, seenAgo } from '@/utils/display';
 import type { FlatFilters } from '@/utils/flatFilters';
@@ -93,7 +94,7 @@ async function searchRows(f: FlatFilters, limit: number): Promise<SearchResult> 
             else q = q.order('created_at', { ascending: false });
             return q.limit(400);
         }),
-        getMarketStats(supabase),
+        getCachedMarketStats(),
         getHiddenPropertyIds(supabase),
     ]);
     const want = f.verdict && ({ under: 'UNDER MARKET', at: 'AT MARKET', over: 'OVER MARKET' } as const)[f.verdict];
