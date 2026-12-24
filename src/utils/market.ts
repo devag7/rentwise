@@ -9,6 +9,7 @@
  * applied the migration yet.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { isMissingRelation, stopOnError } from '@/utils/supabase/public';
 
 export interface MarketStat {
     median: number;
@@ -58,7 +59,7 @@ export function computeMarketStats(
 interface StatRow { area_id: number; property_type: string; median: number; p25: number | null; p75: number | null; count: number }
 
 /** Page through a table so PostgREST's max-rows cap can't silently truncate it. */
-async function fetchAllRows<T>(
+export async function fetchAllRows<T>(
     build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>,
     pageSize = 1000,
     maxRows = 20000
@@ -99,7 +100,8 @@ export async function getMarketStats(
         return stats;
     }
 
-    // Fallback (pre-migration): paginate raw rows and compute in JS.
+    // Only a missing view is worth reading every row for. A slow database is not.
+    if (!isMissingRelation(error)) stopOnError(error);
     const rows = await fetchAllRows<{ area_id: number | null; property_type: string | null; rent: number | null }>(
         (from, to) => {
             let r = supabase.from('properties').select('area_id, property_type, rent');
@@ -117,9 +119,8 @@ export async function getActiveListingCount(supabase: SupabaseClient): Promise<n
         .from('properties')
         .select('property_id', { count: 'exact', head: true })
         .eq('is_active', true);
-    if (!error) return count ?? 0;
-    const { count: all } = await supabase.from('properties').select('property_id', { count: 'exact', head: true });
-    return all ?? 0;
+    stopOnError(error);
+    return count ?? 0;
 }
 
 export interface Verdict {

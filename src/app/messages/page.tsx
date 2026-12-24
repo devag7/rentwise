@@ -160,7 +160,7 @@ function MessagesContent() {
         : '';
 
     return (
-        <div className="bg-surface-2 pb-10 pt-28 sm:pt-32">
+        <div className="bg-surface-2 pb-10 pt-22 sm:pt-26">
             <Container>
                 <h1 className={`text-title-1 ${activeContact ? 'hidden md:block' : ''}`}>Messages</h1>
 
@@ -218,7 +218,7 @@ function MessagesContent() {
                                     <button
                                         type="button"
                                         onClick={() => setActiveContact(null)}
-                                        className="flex h-9 w-9 items-center justify-center rounded-full text-accent transition-colors hover:bg-fill md:hidden"
+                                        className="flex h-9 w-9 items-center justify-center rounded-full text-label transition-colors hover:bg-fill md:hidden"
                                         aria-label="Back to conversations"
                                     >
                                         <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
