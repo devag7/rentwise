@@ -1,7 +1,7 @@
 'use client'
 
-import { useState, useMemo, useSyncExternalStore } from 'react';
-import Map, { Marker, NavigationControl } from 'react-map-gl/maplibre';
+import { useRef, useState, useMemo, useSyncExternalStore } from 'react';
+import Map, { Marker, NavigationControl, type MapRef } from 'react-map-gl/maplibre';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { Property } from '@/components/PropertyCard';
 import Link from 'next/link';
@@ -11,6 +11,31 @@ import { listingPhoto, listingTitle } from '@/utils/display';
 
 interface Props {
     properties: Property[];
+}
+
+type Pin = Property & { exact: boolean; longitude: number; latitude: number };
+interface Group { pins: Pin[]; longitude: number; latitude: number }
+
+/** A pin takes about this much room on screen, so closer ones share a pin. */
+const PIN_W = 64;
+const PIN_H = 30;
+/** From here on, flats still sharing a pin are in the same building: show them one by one. */
+const STREET_ZOOM = 16;
+
+/** Groups flats whose pins would cover each other at this zoom, cheapest first. */
+function groupPins(pins: Pin[], zoom: number): Group[] {
+    const world = 512 * 2 ** zoom;
+    const groups: (Group & { x: number; y: number })[] = [];
+    for (const p of pins) {
+        const x = ((p.longitude + 180) / 360) * world;
+        const sin = Math.sin((p.latitude * Math.PI) / 180);
+        const y = (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * world;
+        const near = groups.find((g) => Math.abs(g.x - x) < PIN_W && Math.abs(g.y - y) < PIN_H);
+        if (near) near.pins.push(p);
+        else groups.push({ x, y, pins: [p], longitude: p.longitude, latitude: p.latitude });
+    }
+    for (const g of groups) g.pins.sort((a, b) => a.rent - b.rent);
+    return groups;
 }
 
 // Fixed coordinates for Bangalore areas to avoid live Geocoding API costs
@@ -40,14 +65,16 @@ const subscribeScheme = (cb: () => void) => {
 const getScheme = () => window.matchMedia(DARK_QUERY).matches;
 
 export default function MapboxCluster({ properties }: Props) {
-    const [selectedProperty, setSelectedProperty] = useState<(Property & { exact?: boolean }) | null>(null);
+    const [picked, setPicked] = useState<{ pins: Pin[]; at: number } | null>(null);
+    const [zoom, setZoom] = useState(11);
+    const selectedProperty = picked?.pins[picked.at] ?? null;
 
     // Prefer real scraped coordinates; fall back to area-center with a
     // deterministic offset only when a listing has no lat/lng.
-    const mapData = useMemo(() => {
+    const mapData = useMemo((): Pin[] => {
         return properties.map((p, idx) => {
             if (p.latitude && p.longitude) {
-                return { ...p, exact: true };
+                return { ...p, exact: true, longitude: p.longitude, latitude: p.latitude };
             }
             const baseCoords = areaCoordinates[p.area_name] || [77.5946, 12.9716]; // Default to Bangalore center
             const seed = (p.property_id ?? idx) * 2654435761 % 1000;
@@ -66,9 +93,19 @@ export default function MapboxCluster({ properties }: Props) {
     // Open zoomed to the flats shown, not a fixed city-centre view.
     const bounds = useMemo((): [[number, number], [number, number]] | null => {
         if (mapData.length < 2) return null;
-        const lngs = mapData.map(p => p.longitude!), lats = mapData.map(p => p.latitude!);
+        const lngs = mapData.map(p => p.longitude), lats = mapData.map(p => p.latitude);
         return [[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]];
     }, [mapData]);
+
+    const groups = useMemo(() => groupPins(mapData, zoom), [mapData, zoom]);
+
+    const map = useRef<MapRef>(null);
+    const open = (g: Group) => {
+        if (g.pins.length > 1 && zoom < STREET_ZOOM) {
+            setPicked(null);
+            map.current?.flyTo({ center: [g.longitude, g.latitude], zoom: Math.min(zoom + 2, STREET_ZOOM), duration: 500 });
+        } else setPicked({ pins: g.pins, at: 0 });
+    };
 
     const dark = useSyncExternalStore(subscribeScheme, getScheme, () => false);
 
@@ -88,35 +125,45 @@ export default function MapboxCluster({ properties }: Props) {
     return (
         <div className="rw-map relative h-[calc(100svh-11rem)] min-h-[420px] w-full overflow-hidden rounded-[var(--radius-card)] shadow-card sm:h-[600px]">
             <Map
+                ref={map}
                 initialViewState={bounds
                     ? { bounds, fitBoundsOptions: { padding: 48, maxZoom: 14 } }
                     : { longitude: mapData[0]?.longitude ?? 77.6411, latitude: mapData[0]?.latitude ?? 12.9783, zoom: 12 }}
-                onClick={() => setSelectedProperty(null)}
+                onClick={() => setPicked(null)}
+                onLoad={(e) => setZoom(e.target.getZoom())}
+                onZoomEnd={(e) => setZoom(e.viewState.zoom)}
                 mapStyle={dark ? 'https://tiles.openfreemap.org/styles/dark' : 'https://tiles.openfreemap.org/styles/positron'}
                 attributionControl={{ compact: true }}
             >
                 <NavigationControl position="bottom-right" />
 
-                {mapData.map(p => {
-                    const selected = selectedProperty?.property_id === p.property_id;
+                {groups.map((g) => {
+                    const cheapest = g.pins[0];
+                    const selected = !!selectedProperty && g.pins.includes(selectedProperty);
+                    const several = g.pins.length > 1;
                     return (
                         <Marker
-                            key={`marker-${p.property_id}`}
-                            longitude={p.longitude!}
-                            latitude={p.latitude!}
+                            key={`${cheapest.property_id}-${g.pins.length}`}
+                            longitude={g.longitude}
+                            latitude={g.latitude}
                             anchor="bottom"
-                            onClick={(e: { originalEvent: MouseEvent }) => {
+                            onClick={(e) => {
                                 e.originalEvent.stopPropagation();
-                                setSelectedProperty(p);
+                                open(g);
                             }}
                         >
-                            <div
-                                className={`cursor-pointer rounded-[7px] px-2 py-0.5 font-sans text-footnote font-bold num shadow-raised transition-[transform,background-color,color] duration-200 ease-[var(--ease-out)] hover:scale-105 ${
+                            <button
+                                type="button"
+                                aria-label={several
+                                    ? `${g.pins.length} flats from ${formatINR(cheapest.rent)}`
+                                    : `${cheapest.property_type} at ${formatINR(cheapest.rent)}`}
+                                className={`flex cursor-pointer items-center gap-1.5 rounded-[7px] px-2 py-0.5 font-sans text-footnote font-bold num shadow-raised transition-[background-color,color] duration-200 ${
                                     selected ? 'bg-label text-surface' : 'bg-accent text-on-accent'
                                 }`}
                             >
-                                {shortRent(p.rent)}
-                            </div>
+                                {shortRent(cheapest.rent)}
+                                {several && <span className="font-medium opacity-80">+{g.pins.length - 1}</span>}
+                            </button>
                         </Marker>
                     );
                 })}
@@ -144,10 +191,19 @@ export default function MapboxCluster({ properties }: Props) {
                                 <Link href={`/properties/${selectedProperty.property_id}`} className="btn btn-primary btn-sm mt-2.5 w-full">
                                     View flat
                                 </Link>
+                                {picked && picked.pins.length > 1 && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setPicked({ ...picked, at: (picked.at + 1) % picked.pins.length })}
+                                        className="link mt-2 min-h-8 text-footnote"
+                                    >
+                                        Next of {picked.pins.length} flats here
+                                    </button>
+                                )}
                             </div>
                             <button
                                 type="button"
-                                onClick={() => setSelectedProperty(null)}
+                                onClick={() => setPicked(null)}
                                 aria-label="Close"
                                 className="absolute right-1 top-1 flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] text-label"
                             >
