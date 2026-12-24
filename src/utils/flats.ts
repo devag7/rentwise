@@ -110,6 +110,27 @@ async function searchRows(f: FlatFilters, limit: number): Promise<SearchResult> 
     return { flats: rows.slice(0, limit).map((r) => trimPhotos(r.p)), total: rows.length };
 }
 
+async function byIds(ids: number[]): Promise<Property[]> {
+    const supabase = createPublicClient();
+    const res = await supabase.from('live_flats').select(FLAT_COLUMNS).in('property_id', ids);
+    if (!res.error) return ((res.data ?? []) as unknown as Property[]).map(trimPhotos);
+    if (!isMissingRelation(res.error)) throw new Error(`Saved flats failed: ${res.error.message}`);
+    const { data } = await queryActive((activeOnly) => {
+        const q = supabase.from('properties').select(CARD_COLUMNS).in('property_id', ids);
+        return activeOnly ? q.eq('is_active', true) : q;
+    });
+    return ((data ?? []) as Record<string, unknown>[]).map(toProperty).map(trimPhotos);
+}
+
+const cachedByIds = unstable_cache(byIds, ['flats-by-id'], { revalidate: REVALIDATE, tags: ['listings'] });
+
+/** These flats, in this order, leaving out any no longer to let. */
+export async function flatsByIds(ids: number[]): Promise<Property[]> {
+    if (!hasSupabaseEnv()) return [];
+    const found = new Map((await cachedByIds([...ids].sort((a, b) => a - b))).map((f) => [f.property_id, f]));
+    return ids.flatMap((id) => found.get(id) ?? []);
+}
+
 const cachedSearch = unstable_cache(search, ['flat-search'], { revalidate: REVALIDATE, tags: ['listings'] });
 
 /**
