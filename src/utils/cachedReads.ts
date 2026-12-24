@@ -11,7 +11,7 @@ import { getListedAreas, type ListedArea } from '@/utils/listings';
 const REVALIDATE = 1800;
 
 /** Caches a read, except when it comes back empty: that is an outage, not a city with nothing to let. */
-function cachedUnlessEmpty<T extends object>(key: string, read: () => Promise<T>, empty: T): () => Promise<T> {
+export function cachedUnlessEmpty<T extends object>(key: string, read: () => Promise<T>, empty: T): () => Promise<T> {
     const cached = unstable_cache(async () => {
         const value = await read();
         if (Object.keys(value).length === 0) throw new Error(`${key}: nothing came back`);
