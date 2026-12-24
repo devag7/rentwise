@@ -1,6 +1,6 @@
 import type { MetadataRoute } from 'next';
 import { createPublicClient, hasSupabaseEnv } from '@/utils/supabase/public';
-import { getMarketStats, marketKey, areaSlug, BHK_TYPES } from '@/utils/market';
+import { getMarketStats, marketKey, areaSlug, BHK_TYPES, MIN_COMPS } from '@/utils/market';
 import { getAreas, queryActive } from '@/utils/listings';
 
 const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://rentwise.devshipit.com';
@@ -43,7 +43,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
             // Area pages resolve a slug to the first matching area, so skip duplicates.
             if (!slug || seen.has(slug)) continue;
             seen.add(slug);
-            const bhks = BHK_TYPES.filter(t => stats[marketKey(a.area_id, t)]);
+            // Only pages that are indexable: an area/BHK page with fewer than MIN_COMPS
+            // listings sets noindex, so listing it here makes Search Console report it.
+            const bhks = BHK_TYPES.filter(t => (stats[marketKey(a.area_id, t)]?.count ?? 0) >= MIN_COMPS);
             if (bhks.length === 0) continue;
             marketRoutes.push({ url: `${BASE_URL}/bangalore/rent/${slug}`, changeFrequency: 'daily', priority: 0.8 });
             for (const t of bhks) {
