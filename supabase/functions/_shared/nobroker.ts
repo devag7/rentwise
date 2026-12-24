@@ -241,6 +241,18 @@ const iso = (ms: unknown): string | null =>
 
 const tidy = (s?: string): string => (s ?? '').replace(/\s+/g, ' ').trim();
 
+/**
+ * The building's name, or null when the owner typed something else in its box:
+ * "SB" and "standlone building", a door number, or just the area again.
+ */
+export function buildingName(raw: string | undefined, area: string): string | null {
+    const name = tidy(raw?.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))))
+        .replace(/\s*\(.*$/, '').split(',')[0].trim();
+    const notAName = /^((sb|n\/?a|nil|none|own|rc|individual|private|separate|house|home|flat|apartments?|building|villa|pg)\b\s*)+$|^(independent|stand\s?-?\s?a?lone)\b/i;
+    if (name.length < 4 || !/[a-z]{3}/i.test(name) || /^[#\d]/.test(name) || notAName.test(name)) return null;
+    return name.toLowerCase() === area.toLowerCase() ? null : name.slice(0, 120);
+}
+
 /** "J. P. Nagar", "C V Raman Nagar" -> "JP Nagar", "CV Raman Nagar": one spelling, one market. */
 const joinInitials = (s: string): string =>
     s.replace(/\b([A-Z])(?:\.\s*|\s+)(?=[A-Z](?:\.|\s))/g, '$1').replace(/\b([A-Z]{2,4})\.\s*/g, '$1 ').trim();
@@ -297,7 +309,7 @@ export function toListing(o: RawNoBroker, pageArea?: string): ScrapedListing | n
 
     const hasCoords = typeof o.latitude === 'number' && typeof o.longitude === 'number' &&
         o.latitude > 12.5 && o.latitude < 13.6 && o.longitude > 77.2 && o.longitude < 78.1;
-    const society = tidy(o.society);
+    const society = buildingName(o.society, area);
     const lets = (o.leaseTypeNew?.length ? o.leaseTypeNew : [o.leaseType]).flatMap((t) => TENANTS[t ?? ''] ?? []);
     const amenities = Object.entries(o.amenitiesMap ?? {}).filter(([k, v]) => v && AMENITIES[k]).map(([k]) => AMENITIES[k]);
 
@@ -320,7 +332,7 @@ export function toListing(o: RawNoBroker, pageArea?: string): ScrapedListing | n
         latitude: hasCoords ? o.latitude! : null,
         longitude: hasCoords ? o.longitude! : null,
         extra: {
-            society: society && !/^(independent|standalone|stand alone)\b/i.test(society) ? society.slice(0, 120) : null,
+            society,
             maintenance: money(o.formattedMaintenanceAmount),
             maintenance_included: typeof o.maintenanceIncluded === 'boolean' ? o.maintenanceIncluded : null,
             floor: inRange(o.floor, 0, 80),

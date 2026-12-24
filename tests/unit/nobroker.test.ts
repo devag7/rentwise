@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     NOBROKER_AREAS, areaOf, areaPageUrl, detailStatus, listingObjects, pageAt, pageData, photoUrls, roomType, toListing,
-    type RawNoBroker,
+    buildingName, type RawNoBroker,
 } from '../../supabase/functions/_shared/nobroker.ts';
 
 const ID = '8aa9b3a3a26a078901a26a5edee326df';
@@ -138,4 +138,14 @@ test('page rotation reads every first page before any second page', () => {
     assert.deepEqual(pageAt(n * 3, 3), pageAt(0, 3));
     assert.equal(areaPageUrl({ slug: 'koramangala', area: 'Koramangala', page: 1 }), 'https://www.nobroker.in/flats-for-rent-in-koramangala_bangalore');
     assert.equal(areaPageUrl({ slug: 'koramangala', area: 'Koramangala', page: 3 }), 'https://www.nobroker.in/flats-for-rent-in-koramangala_bangalore-page-3');
+});
+
+test("keeps a building's name and drops what isn't one", () => {
+    const name = (s: string) => buildingName(s, 'Whitefield');
+    assert.equal(name('Parthu Hallmark, Whitefield'), 'Parthu Hallmark');
+    assert.equal(name('Lavyuk Cattleya Orchids&#40;fixed rent and deposit&#41;'), 'Lavyuk Cattleya Orchids');
+    assert.equal(name('Villa Rosa'), 'Villa Rosa');
+    for (const s of ['SB', 'standlone building', 'Standalone', 'Independent House', 'NA', '#66', '189, 2nd B Cross', 'whitefield', 'Apartment', '']) {
+        assert.equal(name(s), null, s);
+    }
 });
