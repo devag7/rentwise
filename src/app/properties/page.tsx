@@ -4,10 +4,12 @@ import PropertiesList from './PropertiesList';
 import WatchArea from '@/components/WatchArea';
 import Container from '@/components/ui/Container';
 import { createPublicClient } from '@/utils/supabase/public';
-import { getMarketStats, marketKey, getVerdict, getActiveListingCount } from '@/utils/market';
-import { getHiddenPropertyIds } from '@/utils/reports';
+import { marketKey, getVerdict } from '@/utils/market';
 import { listingPhoto } from '@/utils/display';
-import { CARD_COLUMNS, toProperty, queryActive, getListedAreas } from '@/utils/listings';
+import { CARD_COLUMNS, toProperty, queryActive } from '@/utils/listings';
+import {
+    getCachedMarketStats, getCachedHiddenPropertyIds, getCachedListedAreas, getCachedActiveListingCount,
+} from '@/utils/cachedReads';
 
 export const metadata = {
     title: 'Flats for rent in Bangalore with fair-rent verdicts',
@@ -64,14 +66,16 @@ export default async function Properties({ searchParams }: { searchParams: Promi
     });
 
     // Medians come from the full active inventory (a DB view), so verdicts
-    // aren't distorted by whatever filters the user applied.
-    const [{ data }, marketStats, hidden, areas, totalActive] = await Promise.all([
+    // aren't distorted by whatever filters the user applied. These four reads
+    // are the same for every visitor, so they come from the shared cache.
+    const [{ data }, marketStats, hiddenIds, areas, totalActive] = await Promise.all([
         listingsPromise,
-        getMarketStats(supabase),
-        getHiddenPropertyIds(supabase),
-        getListedAreas(supabase),
-        getActiveListingCount(supabase),
+        getCachedMarketStats(),
+        getCachedHiddenPropertyIds(),
+        getCachedListedAreas(),
+        getCachedActiveListingCount(),
     ]);
+    const hidden = new Set(hiddenIds);
 
     let listings = ((data || []) as Record<string, unknown>[])
         .map(toProperty)
