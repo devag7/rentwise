@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { stopOnError } from '@/utils/supabase/public';
 import type { Property } from '@/components/PropertyCard';
 import { fetchAllRows } from '@/utils/market';
 
@@ -30,18 +31,14 @@ export async function queryActive<T>(
 ): Promise<{ data: T | null; error: unknown }> {
     const res = await build(true);
     if (isMissingColumn(res.error)) return build(false);
+    stopOnError(res.error);
     return res;
 }
 
 export async function getAreas(supabase: SupabaseClient): Promise<{ area_id: number; name: string }[]> {
-    const { data } = await supabase.from('areas').select('area_id, name').order('name');
+    const { data, error } = await supabase.from('areas').select('area_id, name').order('name');
+    stopOnError(error);
     return (data || []) as { area_id: number; name: string }[];
-}
-
-/** The view or table isn't in this database (yet). */
-export function isMissingRelation(error: unknown): boolean {
-    const code = (error as { code?: string } | null)?.code;
-    return code === 'PGRST205' || code === '42P01';
 }
 
 export interface ListedArea { area_id: number; name: string; flats: number }

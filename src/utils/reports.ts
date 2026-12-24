@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { isMissingRelation } from '@/utils/supabase/public';
 
 /** Listings with >= this many community reports are hidden from browse. */
 export const REPORT_HIDE_THRESHOLD = 3;
@@ -17,6 +18,8 @@ export async function getHiddenPropertyIds(supabase: SupabaseClient): Promise<Se
     if (!error && data) {
         return new Set((data as { property_id: number }[]).map(r => r.property_id));
     }
+
+    if (!isMissingRelation(error)) return new Set();
 
     const { data: raw } = await supabase.from('listing_reports').select('property_id').limit(10000);
     const counts = new Map<number, number>();
