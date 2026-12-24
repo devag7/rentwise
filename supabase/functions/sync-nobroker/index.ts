@@ -1,19 +1,118 @@
 /// <reference types="jsr:@supabase/functions-js/edge-runtime.d.ts" />
 /**
- * sync-nobroker — NoBroker listings via the Apify actor thirdwatch/nobroker-scraper.
- * Port of scripts/apify_sync.ts. Invoked by pg_cron (phase 16) with the service role key.
+ * sync-nobroker — reads NoBroker's public rent pages directly, a few per run.
+ * Free, unlike the Apify actor it replaces, and each listing comes with all its
+ * photos and the details renters ask about (parsing: _shared/nobroker.ts).
  *
- * Secrets: APIFY_API_TOKEN.
+ * Each run, called hourly by pg_cron (phase 22):
+ *   1. reads PAGES_PER_RUN area pages (26 listings each), so every area's first
+ *      three pages are read about once a day;
+ *   2. opens the pages of a few live listings not seen for two days and takes
+ *      down the ones NoBroker says are let.
  *
- * ZERO FAKE DATA (stricter than the old script):
- *   - property_type null when bhk unknown → row skipped (no '2BHK' default)
- *   - size null when carpet area unknown (no 500 default)
- *   - contact_phone / contact_name never stored
+ * Polite by design: only pages robots.txt allows, one at a time with a pause,
+ * under a User-Agent that says who we are. If NoBroker refuses, the run stops
+ * and, twice a day, falls back to the Apify actor (needs APIFY_API_TOKEN).
+ *
+ * ZERO FAKE DATA: unknown fields stay null; contact names, phone numbers and
+ * owner-written descriptions are never stored.
  */
 import { adminClient, requireServiceRole } from '../_shared/supabase.ts';
 import { json } from '../_shared/cors.ts';
 import { AreaIndex, upsertListings, imageLoads, inBatches, type ScrapedListing } from '../_shared/listings.ts';
 import { runActor } from '../_shared/apify.ts';
+import {
+    NOBROKER, areaPageUrl, detailStatus, listingObjects, pageAt, pageData, toListing as fromPage, type PageRef,
+} from '../_shared/nobroker.ts';
+
+const PAGES_PER_RUN = 8;
+const PAGES_PER_AREA = 3;
+const CHECKS_PER_RUN = 12;
+const PAUSE_MS = 1200;
+const UNSEEN_DAYS = 2;
+const USER_AGENT = 'RentWiseBot/1.0 (+https://rentwise.devshipit.com; rentwise@devshipit.com)';
+
+const pause = () => new Promise((r) => setTimeout(r, PAUSE_MS));
+
+/** The page's HTML, or null when NoBroker refuses or fails. */
+async function page(url: string): Promise<string | null> {
+    try {
+        const res = await fetch(url, {
+            headers: { 'User-Agent': USER_AGENT, Accept: 'text/html', 'Accept-Language': 'en-IN,en;q=0.9' },
+            signal: AbortSignal.timeout(20_000),
+        });
+        if (!res.ok) {
+            console.warn(`[sync-nobroker] ${res.status} ${url}`);
+            await res.body?.cancel();
+            return null;
+        }
+        return await res.text();
+    } catch (e) {
+        console.warn(`[sync-nobroker] ${(e as Error).message} ${url}`);
+        return null;
+    }
+}
+
+/** Reads `count` area pages starting at `from`; stops at the second refusal in a row. */
+async function readPages(from: number, count: number) {
+    const listings: ScrapedListing[] = [];
+    const read: string[] = [];
+    let found = 0;
+    let refusals = 0;
+    for (let i = 0; i < count && refusals < 2; i++) {
+        if (i) await pause();
+        const ref: PageRef = pageAt(from + i, PAGES_PER_AREA);
+        const html = await page(areaPageUrl(ref));
+        const objects = html ? listingObjects(pageData(html)) : [];
+        if (!objects.length) {
+            // Small areas have no third page; only an empty first page means trouble.
+            if (!html || ref.page === 1) refusals++;
+            continue;
+        }
+        refusals = 0;
+        found += objects.length;
+        read.push(`${ref.slug}:${ref.page}`);
+        for (const o of objects) {
+            const l = fromPage(o, ref.area);
+            if (l) listings.push(l);
+        }
+    }
+    return { listings, read, found };
+}
+
+/** Opens live listings nobody has seen for a while, oldest first, and takes down the ones that are let. */
+async function checkUnseen(sb: ReturnType<typeof adminClient>, count: number) {
+    const out = { checked: 0, let: 0 };
+    if (count <= 0) return out;
+    const { data, error } = await sb.from('properties')
+        .select('property_id, external_id, source_url')
+        .eq('is_active', true).eq('source', 'scraped').like('external_id', 'nobroker-%')
+        .lt('last_seen_at', new Date(Date.now() - UNSEEN_DAYS * 86_400_000).toISOString())
+        .order('last_seen_at', { ascending: true })
+        .limit(count);
+    if (error) {
+        console.warn(`[sync-nobroker] unseen: ${error.message}`);
+        return out;
+    }
+    const gone: number[] = [];
+    const seen: number[] = [];
+    for (const r of (data ?? []) as Array<{ property_id: number; external_id: string; source_url: string | null }>) {
+        if (!r.source_url?.startsWith(`${NOBROKER}/property/`)) continue;
+        await pause();
+        const html = await page(r.source_url);
+        if (html == null) break;
+        out.checked++;
+        const listed = detailStatus(html, r.external_id.replace('nobroker-', ''));
+        if (listed === false) gone.push(r.property_id);
+        else if (listed) seen.push(r.property_id);
+    }
+    if (gone.length) await sb.from('properties').update({ is_active: false }).in('property_id', gone);
+    if (seen.length) await sb.from('properties').update({ last_seen_at: new Date().toISOString() }).in('property_id', seen);
+    out.let = gone.length;
+    return out;
+}
+
+// ─── Fallback: the Apify actor ─────────────────────────────────────────────
 
 const ACTOR = 'thirdwatch~nobroker-scraper';
 
@@ -86,14 +185,16 @@ const largePhoto = (u: string) =>
         ? u.replace(/_(thumbnail|medium|large|original)(\.\w+)$/, '_large$2')
         : u.replace(/(\.\w+)$/, '_large$1');
 
-/** Photo URLs for a listing, comma-separated. The first is checked; the rest share its pattern. */
+/**
+ * Photo URLs for a listing, comma-separated. The actor gives only the names of
+ * the originals; the large size has the same name for about half the listings,
+ * so it is checked, and the originals (which always load) are used otherwise.
+ */
 async function photosFor(item: ApifyItem): Promise<string> {
-    const all = [...new Set((item.images ?? []).filter((u) => typeof u === 'string' && u.startsWith('https://')).map(largePhoto))];
-    if (all.length && await imageLoads(all[0])) return all.slice(0, MAX_PHOTOS).join(',');
-    // Fall back to the thumbnail (always public), at the larger size when that loads.
-    if (!item.thumbnail) return '';
-    const large = largePhoto(item.thumbnail);
-    return (await imageLoads(large)) ? large : item.thumbnail;
+    const all = [...new Set((item.images ?? []).filter((u) => typeof u === 'string' && u.startsWith('https://')))].slice(0, MAX_PHOTOS);
+    if (!all.length) return item.thumbnail ?? '';
+    const large = all.map(largePhoto);
+    return (await imageLoads(large[0]) ? large : all).join(',');
 }
 
 function toListing(item: ApifyItem): ScrapedListing | null {
@@ -127,49 +228,62 @@ function toListing(item: ApifyItem): ScrapedListing | null {
     };
 }
 
+async function viaApify(slotOverride?: number): Promise<{ listings: ScrapedListing[]; note: Record<string, unknown> }> {
+    const localities = localitiesForSlot(slotOverride);
+    const run = await runActor<ApifyItem>(
+        ACTOR, { searchMode: 'rent', city: 'Bangalore', localities, ownerOnly: false, maxResults: MAX_RESULTS }, 5,
+    );
+    if (!run.ok) return { listings: [], note: { apify_error: run.error, detail: run.detail } };
+    const withItems = run.items.flatMap((item) => {
+        const l = toListing(item);
+        return l ? [{ l, item }] : [];
+    });
+    await inBatches(withItems, 10, async ({ l, item }) => { l.image_url = await photosFor(item); });
+    return { listings: withItems.map((x) => x.l), note: { localities, apify_key: run.key, fetched: run.items.length } };
+}
+
+/**
+ * Body (all optional): {"from": n} first page index, {"pages": n} up to 25,
+ * {"checks": n} up to 40, {"apify": true} to use the actor now.
+ */
 Deno.serve(async (req) => {
     const denied = requireServiceRole(req);
     if (denied) return denied;
 
-    let slotOverride: number | undefined;
+    let body: { from?: number; pages?: number; checks?: number; slot?: number; apify?: boolean } = {};
     try {
-        const b = await req.json();
-        if (Number.isInteger(b?.slot)) slotOverride = b.slot;
+        body = (await req.json()) ?? {};
     } catch {
         // no body
     }
-    const localities = localitiesForSlot(slotOverride);
-
-    const input = {
-        searchMode: 'rent',
-        city: 'Bangalore',
-        localities,
-        ownerOnly: false,
-        maxResults: MAX_RESULTS,
-    };
-
-    const run = await runActor<ApifyItem>(ACTOR, input);
-    if (!run.ok) return json({ error: run.error, detail: run.detail }, run.status);
-    const items = run.items;
-
-    const listings: ScrapedListing[] = [];
-    let skipped = 0;
-    const withItems: Array<{ l: ScrapedListing; item: ApifyItem }> = [];
-    for (const item of items) {
-        const l = toListing(item);
-        if (l) withItems.push({ l, item });
-        else skipped++;
-    }
-    await inBatches(withItems, 10, async ({ l, item }) => { l.image_url = await photosFor(item); });
-    for (const { l } of withItems) listings.push(l);
+    const int = (v: unknown, fallback: number, max: number) =>
+        Number.isInteger(v) && (v as number) >= 0 ? Math.min(v as number, max) : fallback;
+    const pages = int(body.pages, PAGES_PER_RUN, 25);
+    const from = int(body.from, Math.floor(Date.now() / 3_600_000) * PAGES_PER_RUN, Number.MAX_SAFE_INTEGER);
 
     try {
         const sb = adminClient();
-        const areas = await AreaIndex.load(sb);
-        const r = await upsertListings(sb, listings, areas);
-        const out = { localities, apify_key: run.key, fetched: items.length, inserted: r.inserted, updated: r.updated, skipped: skipped + r.skipped };
+        let result: { listings: ScrapedListing[]; note: Record<string, unknown> };
+        let direct = false;
+        if (body.apify) result = await viaApify(body.slot);
+        else {
+            const r = await readPages(from, pages);
+            direct = r.listings.length > 0;
+            result = { listings: r.listings, note: { pages: r.read, found: r.found } };
+            // Refused: use the actor, but only at 06:00 and 18:00 IST so its small free credit lasts.
+            if (!direct && [0, 12].includes(new Date().getUTCHours())) {
+                const f = await viaApify(body.slot);
+                result = { listings: f.listings, note: { ...result.note, ...f.note } };
+            }
+        }
+
+        const r = result.listings.length
+            ? await upsertListings(sb, result.listings, await AreaIndex.load(sb))
+            : { inserted: 0, updated: 0, skipped: 0 };
+        const unseen = direct ? await checkUnseen(sb, int(body.checks, CHECKS_PER_RUN, 40)) : { checked: 0, let: 0 };
+        const out = { ...result.note, ...r, checked: unseen.checked, taken_down: unseen.let };
         console.log('[sync-nobroker]', JSON.stringify(out));
-        return json(out);
+        return json(out, result.listings.length ? 200 : 502);
     } catch (e) {
         return json({ error: (e as Error).message }, 500);
     }
