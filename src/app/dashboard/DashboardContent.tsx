@@ -267,7 +267,7 @@ export default function DashboardContent() {
     const listed = isLandlord ? myProperties : savedProperties;
 
     return (
-        <div className="min-h-dvh bg-surface-2 pb-24 pt-28 sm:pt-32">
+        <div className="min-h-dvh bg-surface-2 pb-24 pt-22 sm:pt-26">
             <Container>
                 <header className="flex flex-wrap items-end justify-between gap-6">
                     <div>
@@ -441,7 +441,7 @@ export default function DashboardContent() {
                                             <svg xmlns="http://www.w3.org/2000/svg" className="h-7 w-7 text-label-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6} aria-hidden>
                                                 <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5V18a2.25 2.25 0 002.25 2.25h13.5A2.25 2.25 0 0021 18v-1.5M16.5 7.5L12 3m0 0L7.5 7.5M12 3v13.5" />
                                             </svg>
-                                            <span className="text-callout"><span className="text-accent">Choose a photo</span> or drop it here</span>
+                                            <span className="text-callout"><span className="link">Choose a photo</span> or drop it here</span>
                                             <span className="text-footnote text-label-2">JPG or PNG, up to 5 MB</span>
                                             <input type="file" accept="image/jpeg, image/png" onChange={handleImageChange} className="absolute inset-0 cursor-pointer opacity-0" aria-label="Listing photo" />
                                         </label>

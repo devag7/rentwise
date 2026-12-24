@@ -1,4 +1,4 @@
-'use client'
+import { MapPin } from '@phosphor-icons/react/dist/ssr';
 
 interface Props {
     google_maps_link: string | null;
@@ -16,14 +16,11 @@ export default function InteractiveMediaLinks({ google_maps_link }: Props) {
                 href={google_maps_link}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="btn btn-secondary"
+                className="btn btn-secondary btn-sm"
             >
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-                </svg>
-                Open in Google Maps
-                <span className="sr-only">(opens in a new tab)</span>
+                <MapPin size={18} aria-hidden />
+                Map
+                <span className="sr-only">in Google Maps (opens in a new tab)</span>
             </a>
         </div>
     );

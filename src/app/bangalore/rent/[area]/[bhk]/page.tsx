@@ -47,7 +47,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
         };
     }
 
-    const range = stat.p25 != null && stat.p75 != null ? ` Typical range ${formatINR(stat.p25)}–${formatINR(stat.p75)}.` : '';
+    const range = stat.p25 != null && stat.p75 != null ? ` Typical range ${formatINR(stat.p25)} to ${formatINR(stat.p75)}.` : '';
     return {
         title: `${bhk} for rent in ${area.name}, Bangalore: ${formatINR(stat.median)} median`,
         description:
@@ -118,7 +118,7 @@ export default async function BhkRentPage({ params }: { params: Params }) {
     const otherBhks = BHK_TYPES.filter(t => t !== bhk);
 
     return (
-        <div className="pt-28 pb-24 sm:pt-32 sm:pb-32">
+        <div className="pt-22 pb-24 sm:pt-26 sm:pb-32">
             <JsonLd data={breadcrumbJsonLd(BASE_URL, crumbs)} />
             {faqs.length > 0 && <JsonLd data={faqJsonLd(faqs)} />}
 
@@ -134,7 +134,7 @@ export default async function BhkRentPage({ params }: { params: Params }) {
                     </p>
                 ) : (
                     <p className="mt-4 max-w-2xl text-lead text-label-2 text-balance">
-                        There are fewer than 3 live {bhk} listings in {area.name} right now, so we don’t publish a median —
+                        There are fewer than 3 live {bhk} listings in {area.name} right now, so we don’t publish a median.
                         too few comparables for an honest number. Any live listings are shown below.
                     </p>
                 )}
@@ -155,7 +155,7 @@ export default async function BhkRentPage({ params }: { params: Params }) {
                                 <>
                                     <MarketBar className="mt-8" median={stat.median} p25={stat.p25} p75={stat.p75} count={stat.count} />
                                     <p className="mt-4 text-callout text-label-2">
-                                        The dark band is the typical range — the middle half of listings ask between{' '}
+                                        The dark band is the typical range. The middle half of listings ask between{' '}
                                         <span className="num">{formatINR(stat.p25)}</span> and <span className="num">{formatINR(stat.p75)}</span>. The line is the median.
                                     </p>
                                 </>
@@ -164,7 +164,7 @@ export default async function BhkRentPage({ params }: { params: Params }) {
                         <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
                             <Stat
                                 label="Typical range"
-                                value={stat.p25 != null && stat.p75 != null ? `${formatINR(stat.p25)}–${formatINR(stat.p75)}` : '—'}
+                                value={stat.p25 != null && stat.p75 != null ? `${formatINR(stat.p25)} to ${formatINR(stat.p75)}` : 'Too few'}
                                 sub="Middle half of listings"
                             />
                             <Stat label="Comparables" value={String(stat.count)} sub={`Live listings as of ${asOf}`} />
@@ -175,7 +175,7 @@ export default async function BhkRentPage({ params }: { params: Params }) {
                                     sub={`${paidStat.count} tenant reports${paidStat.deposit_months != null ? ` · deposit about ${paidStat.deposit_months} months` : ''}`}
                                 />
                             ) : (
-                                <Stat label="Actually paid" value="—" sub="Fewer than 3 tenant reports so far" />
+                                <Stat label="Actually paid" value="Too few" sub="Fewer than 3 tenant reports so far" />
                             )}
                         </div>
                     </section>

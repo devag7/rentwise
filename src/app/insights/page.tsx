@@ -6,9 +6,9 @@ import PaidRentForm from '@/components/PaidRentForm';
 import Container from '@/components/ui/Container';
 
 export const metadata = {
-    title: 'Bangalore Rent Index — median rent by area & BHK',
+    title: 'Bangalore rent index: median rent by area and BHK',
     description:
-        'Live median rent for every Bangalore area, by configuration, computed from real listings — plus what tenants report actually paying. Free to download.',
+        'Live median rent for every Bangalore area, by configuration, computed from real listings, plus what tenants report actually paying. Free to download.',
     alternates: { canonical: '/insights' },
 };
 
@@ -57,7 +57,7 @@ export default async function Insights() {
     };
 
     return (
-        <div className="pt-28 pb-24 sm:pt-32 sm:pb-32">
+        <div className="pt-22 pb-24 sm:pt-26 sm:pb-32">
             <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
             <Container>
                 <p className="text-eyebrow mb-3">Rent index</p>
@@ -93,16 +93,16 @@ export default async function Insights() {
                                 {areaRows.map(r => (
                                     <tr key={r.id} className="transition-colors hover:bg-fill">
                                         <th scope="row" className="px-5 py-3.5 font-semibold">
-                                            <Link href={`/bangalore/rent/${areaSlug(r.name)}`} className="hover:text-accent">{r.name}</Link>
+                                            <Link href={`/bangalore/rent/${areaSlug(r.name)}`} className="hover:underline decoration-accent decoration-[3px] underline-offset-4">{r.name}</Link>
                                         </th>
                                         {r.cells.map((c, i) => (
                                             <td key={i} className="px-5 py-3.5 text-right num">
                                                 {c
                                                     ? <>{formatINR(c.median)}<span className="ml-1.5 text-caption text-label-2">{c.count}</span></>
-                                                    : <span className="text-label-3">—</span>}
+                                                    : <span className="text-label-3">Too few</span>}
                                             </td>
                                         ))}
-                                        <td className="px-5 py-3.5 text-right num">{r.paid2 ? formatINR(r.paid2.median) : <span className="text-label-3">—</span>}</td>
+                                        <td className="px-5 py-3.5 text-right num">{r.paid2 ? formatINR(r.paid2.median) : <span className="text-label-3">Too few</span>}</td>
                                         <td className="px-5 py-3.5 text-right text-label-2 num">{r.totalComps}</td>
                                     </tr>
                                 ))}
@@ -122,7 +122,7 @@ export default async function Insights() {
 
                 <div className="mt-12 flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:gap-6">
                     <Link href="/check" className="btn btn-primary">Check a specific rent</Link>
-                    <Link href="/properties?verdict=under" className="link link-chevron">Flats under market</Link>
+                    <Link href="/properties?verdict=under" className="link link-chevron">Flats below usual rent</Link>
                 </div>
             </Container>
         </div>

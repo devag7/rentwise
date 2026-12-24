@@ -22,7 +22,7 @@ function shortDate(iso: string): string {
 export default function RentTrendChart({
     points,
     label = 'Median asking rent',
-    color = 'var(--accent)',
+    color = 'var(--label)',
 }: {
     points: TrendPoint[];
     label?: string;
