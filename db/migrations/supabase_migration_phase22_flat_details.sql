@@ -1,5 +1,6 @@
--- Phase 22: listing details, an hourly free import, honest expiry, and one view
--- for browsing. Run once in the SQL editor. Safe to re-run. Nothing is deleted.
+-- Phase 22: details a flat can have, reported listings hidden again, and one view
+-- for browsing. Imports and expiry stay as they are. Run once in the SQL editor.
+-- Safe to re-run. Nothing is deleted.
 --
 -- Order: merge the code first (it works with and without this migration), then
 -- run this file.
@@ -23,37 +24,7 @@ alter table public.properties
     add column if not exists available_from date,
     add column if not exists posted_at timestamptz;
 
-create index if not exists properties_unseen_idx
-    on public.properties (last_seen_at) where is_active and source = 'scraped';
-
--- 2. Expiry. A scraped flat nobody has seen for 7 days is taken down (was 14:
---    half of the flats last seen 13 days ago were already let). But when the
---    imports themselves have stopped, silence says nothing about a flat, so
---    the limit is 21 days until they run again.
-create or replace function public.deactivate_stale_listings()
-returns integer
-language sql
-security definer
-set search_path = public
-as $$
-    with feed as (
-        select count(*) >= 50 as running
-        from public.properties
-        where source = 'scraped' and last_seen_at > now() - interval '36 hours'
-    ), upd as (
-        update public.properties p
-        set is_active = false
-        from feed
-        where p.is_active
-          and p.source = 'scraped'
-          and p.last_seen_at < now() - case when feed.running then interval '7 days' else interval '21 days' end
-        returning 1
-    )
-    select count(*)::int from upd;
-$$;
-revoke execute on function public.deactivate_stale_listings() from public, anon, authenticated;
-
--- 3. Reports. The site hides a listing after three reports, but this view ran
+-- 2. Reports. The site hides a listing after three reports, but this view ran
 --    with the visitor's rights, who may not read listing_reports, so it always
 --    failed and nothing was ever hidden. It now runs with the owner's rights
 --    and gives out only the ids of listings with three or more reports.
@@ -65,7 +36,7 @@ group by property_id
 having count(*) >= 3;
 grant select on public.listing_report_counts to anon, authenticated;
 
--- 4. Everything a search page needs, in one place: live, not reported away,
+-- 3. Everything a search page needs, in one place: live, not reported away,
 --    with its area, its market and how it compares. The site reads this instead
 --    of 400 raw rows per visit.
 create or replace view public.live_flats
@@ -110,13 +81,7 @@ grant select on public.listed_areas to anon, authenticated;
 
 commit;
 
--- 5. Schedules: NoBroker every hour (8 pages each), MagicBricks off. Its actor
---    costs three times as much per listing and gives one photo and a link to the
---    building, not the flat. Its listings leave the site as they expire.
-select cron.unschedule(jobname) from cron.job where jobname in ('sync-nobroker', 'sync-magicbricks');
-select cron.schedule('sync-nobroker', '20 * * * *', $$ select public.invoke_edge_function('sync-nobroker') $$);
 
--- Check: live flats by number of photos, and the schedule.
+-- Check: live flats by number of photos.
 select (select count(*) from public.live_flats) as live,
-       (select count(*) from public.live_flats where photos > 1) as with_several_photos,
-       (select string_agg(jobname || ' ' || schedule, ', ' order by jobname) from cron.job) as jobs;
+       (select count(*) from public.live_flats where photos > 1) as with_several_photos;

@@ -1,6 +1,6 @@
 # RentWise
 
-Rental listings platform for Bangalore. Next.js 16 App Router on Vercel + Supabase (auth, Postgres, RLS, realtime, Storage, Edge Functions, pg_cron) + Mapbox. An hourly Edge Function reads NoBroker's public area pages (the ones robots.txt allows) into the `properties` table; the Apify actors are only a fallback. Production: https://rentwise.devshipit.com
+Rental listings platform for Bangalore. Next.js 16 App Router on Vercel + Supabase (auth, Postgres, RLS, realtime, Storage, Edge Functions, pg_cron) + Mapbox. Edge Functions pull NoBroker and MagicBricks listings through Apify actors into the `properties` table (MagicBricks blocks cloud IPs, so no direct scraping). Production: https://rentwise.devshipit.com
 
 ## Commands
 
@@ -9,7 +9,6 @@ pnpm run dev          # local dev server
 pnpm run build        # production build (standalone output)
 pnpm run lint         # eslint (flat config)
 pnpm run typecheck    # tsc --noEmit
-pnpm run test:unit    # unit tests for the listing import (tests/unit)
 pnpm run test:e2e     # playwright smoke suite (defaults to production URL)
 pnpm run scrape       # one-off Apify NoBroker sync
 ```
@@ -23,7 +22,6 @@ E2E against local build: `PLAYWRIGHT_BASE_URL=http://localhost:3000 pnpm run tes
 - `src/proxy.ts` — refreshes Supabase session cookies, but only when an `sb-*-auth-token` cookie exists (anonymous traffic skips the Auth round trip).
 - Market stats live in Postgres views (`market_stats`, `paid_rent_stats`, `listing_report_counts`); `src/utils/market.ts#getMarketStats` reads them and falls back to computing in JS if the view is missing. Only `is_active` listings count; `src/utils/listings.ts#queryActive` retries without that filter on pre-phase-15 databases.
 - `supabase/functions/` — Deno Edge Functions (sync-nobroker, sync-magicbricks, send-alerts, check-rent), scheduled by pg_cron (`db/migrations/..._phase16_schedules.sql`). Excluded from the Next tsconfig/eslint. Deploy: `supabase/README.md`.
-- Listing import: `_shared/nobroker.ts` (pure parsing, unit tested) turns a page into rows, `_shared/listings.ts` files and upserts them (unchanged rows are only marked seen). Each photo size on NoBroker has its own file name, so take names from the page's `imagesMap`; never derive `_large` from `_original`. Merging a change under `supabase/functions` deploys it (Supabase's GitHub integration), so it must also work before its migration is run.
 - Roles: `tenant` and `landlord`, stored in `user_metadata.role`; separate login/register pages per role. Access control is enforced by Supabase RLS policies (see `db/migrations/`), not app code.
 - `scripts/` — legacy scraper scripts (`pnpm run scrape` still works locally; production syncs run in Edge Functions). Zero-fake-data policy everywhere: never invent field values (no default BHK/size), never store scraped owner names/phones, never show a verdict/number without ≥3 real comps.
 - `src/utils/analytics.ts` — first-party event tracking into `analytics_events` table (RLS: insert-only for clients). Fire-and-forget; must never throw.
