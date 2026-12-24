@@ -1,6 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Property } from '@/components/PropertyCard';
-import { fetchAllRows } from '@/utils/market';
 
 /**
  * Columns a listing card needs. Deliberately excludes `image_data`
@@ -38,26 +37,15 @@ export async function getAreas(supabase: SupabaseClient): Promise<{ area_id: num
     return (data || []) as { area_id: number; name: string }[];
 }
 
-/** The view or table isn't in this database (yet). */
-export function isMissingRelation(error: unknown): boolean {
-    const code = (error as { code?: string } | null)?.code;
-    return code === 'PGRST205' || code === '42P01';
-}
-
-export interface ListedArea { area_id: number; name: string; flats: number }
-
-/** Areas with something to let, with how much (no empty choices in filters). */
-export async function getListedAreas(supabase: SupabaseClient): Promise<ListedArea[]> {
-    const { data, error } = await supabase.from('listed_areas').select('area_id, name, flats').order('name');
-    if (!error && data) return data as ListedArea[];
-
-    // Before phase 22: count the rows, page by page (the API stops at 1,000).
-    const [areas, rows] = await Promise.all([
+/** Areas that have at least one active listing, for filters (no empty choices). */
+export async function getListedAreas(supabase: SupabaseClient): Promise<{ area_id: number; name: string }[]> {
+    const [areas, { data }] = await Promise.all([
         getAreas(supabase),
-        fetchAllRows<{ area_id: number }>((from, to) =>
-            supabase.from('properties').select('area_id').eq('is_active', true).order('property_id').range(from, to)),
+        queryActive((activeOnly) => {
+            const q = supabase.from('properties').select('area_id');
+            return activeOnly ? q.eq('is_active', true) : q;
+        }),
     ]);
-    const flats = new Map<number, number>();
-    for (const r of rows) flats.set(r.area_id, (flats.get(r.area_id) ?? 0) + 1);
-    return areas.filter((a) => flats.has(a.area_id)).map((a) => ({ ...a, flats: flats.get(a.area_id)! }));
+    const listed = new Set(((data || []) as { area_id: number }[]).map((r) => r.area_id));
+    return areas.filter((a) => listed.has(a.area_id));
 }

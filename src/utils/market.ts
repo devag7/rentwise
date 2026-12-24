@@ -58,7 +58,7 @@ export function computeMarketStats(
 interface StatRow { area_id: number; property_type: string; median: number; p25: number | null; p75: number | null; count: number }
 
 /** Page through a table so PostgREST's max-rows cap can't silently truncate it. */
-export async function fetchAllRows<T>(
+async function fetchAllRows<T>(
     build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>,
     pageSize = 1000,
     maxRows = 20000

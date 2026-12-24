@@ -22,17 +22,18 @@ export async function GET(req: Request) {
         const { area_name, property_type, rent } = res.parsed;
         const title = `${property_type} in ${area_name}${rent ? ` at ${formatINR(rent)}` : ''}`;
         if (res.stat && res.verdict) {
-            const { label } = res.verdict;
-            const { median, count } = res.stat;
-            const gap = Math.abs((rent ?? median) - median);
+            const { label, percent } = res.verdict;
             img = ogCard({
                 eyebrow: 'Fair-rent check',
                 title,
-                big: label === 'AT MARKET' ? 'Usual rent' : `${formatINR(gap)} ${label === 'UNDER MARKET' ? 'below' : 'above'} usual`,
-                sub: `The usual rent is ${formatINR(median)}, from ${count} flats to let now.`,
+                badge: label === 'AT MARKET'
+                    ? { text: 'AT MARKET', tone: 'neutral' }
+                    : { text: `${percent}% ${label}`, tone: label === 'UNDER MARKET' ? 'good' : 'bad' },
+                big: `${formatINR(res.stat.median)}/mo`,
+                sub: `median from ${res.stat.count} live listings`,
             });
         } else if (res.stat) {
-            img = ogCard({ eyebrow: 'Fair-rent check', title, big: `${formatINR(res.stat.median)}/mo`, sub: `usual rent, from ${res.stat.count} flats to let now` });
+            img = ogCard({ eyebrow: 'Fair-rent check', title, big: `${formatINR(res.stat.median)}/mo`, sub: `median from ${res.stat.count} live listings` });
         } else {
             img = ogCard({ eyebrow: 'Fair-rent check', title, sub: 'Not enough live listings yet to call a fair price.' });
         }

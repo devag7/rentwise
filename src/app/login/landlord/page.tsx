@@ -67,7 +67,7 @@ export default function LoginLandlord() {
     };
 
     return (
-        <div className="min-h-dvh bg-surface-2 pb-20 pt-22 sm:pt-26">
+        <div className="min-h-dvh bg-surface-2 pb-20 pt-28 sm:pt-32">
             <div className="mx-auto w-full max-w-sm px-5">
                 <Link href="/login" className="link text-callout">‹ All accounts</Link>
 

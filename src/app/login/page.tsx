@@ -5,7 +5,7 @@ import Link from 'next/link';
 
 export default function LoginHub() {
     return (
-        <div className="min-h-dvh bg-surface-2 pb-20 pt-22 sm:pt-26">
+        <div className="min-h-dvh bg-surface-2 pb-20 pt-28 sm:pt-32">
             <div className="mx-auto w-full max-w-2xl px-5 sm:px-6">
                 <div className="text-center">
                     <h1 className="text-title-1 text-balance">Sign in to RentWise</h1>

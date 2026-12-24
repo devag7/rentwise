@@ -1,14 +1,13 @@
 'use client'
 
 import { useState, useEffect } from 'react';
-import { Heart } from '@phosphor-icons/react';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
 import { MarketStat, getVerdict, formatINR } from '@/utils/market';
 import { useAppContext } from '@/components/providers/AppContext';
 import { loadSavedIds, setSaved } from '@/utils/favorites';
-import PhotoStrip from '@/components/PhotoStrip';
-import { listingPhotos, listingTitle, sourceSite, suitsLine } from '@/utils/display';
+import VerdictPill from '@/components/ui/VerdictPill';
+import { listingPhoto, listingTitle, sourceSite } from '@/utils/display';
 
 export interface Property {
     property_id: number;
@@ -35,22 +34,6 @@ export interface Property {
     external_id?: string;
     description?: string;
     amenities?: string[];
-    last_seen_at?: string | null;
-    /** From phase 22 on; missing or null = the listing doesn't say. */
-    society?: string | null;
-    maintenance?: number | null;
-    maintenance_included?: boolean | null;
-    floor?: number | null;
-    total_floors?: number | null;
-    tenants?: string[] | null;
-    available_from?: string | null;
-    /** The flat's market, when the query already joined it. */
-    median?: number | null;
-    comps?: number | null;
-    /** Photos on the listing, when `image_url` holds only the first few. */
-    photo_count?: number;
-    /** "Seen today" */
-    seen?: string | null;
 }
 
 export default function PropertyCard({
@@ -64,13 +47,15 @@ export default function PropertyCard({
 }) {
     const { user, role } = useAppContext();
     const [isSaved, setIsSaved] = useState(false);
+    const [photoFailed, setPhotoFailed] = useState(false);
 
     useEffect(() => {
         if (!user || role !== 'tenant') return;
         loadSavedIds(user.id).then(ids => setIsSaved(ids.has(property.property_id)));
     }, [user, role, property.property_id]);
 
-    const handleToggleSave = async () => {
+    const handleToggleSave = async (e: React.MouseEvent) => {
+        e.preventDefault();
         if (!user || role !== 'tenant') {
             toast.error('Log in as a tenant to save flats.');
             return;
@@ -85,75 +70,81 @@ export default function PropertyCard({
     };
 
     // Comps-based verdict only. No comps → no verdict (never a guessed number).
-    const stat = marketStat ?? (property.median ? { median: property.median, count: property.comps ?? 0 } : undefined);
-    const verdict = getVerdict(property.rent, stat);
-    const gap = verdict ? Math.abs(property.rent - verdict.median) : 0;
-    const title = property.society || listingTitle(property.address, property.area_name);
-    // No building name: "2BHK house in Hennur" rather than "2BHK, House in Hennur".
-    const kind = title.match(/^(\w+) in /)?.[1];
-    const heading = kind && title.endsWith(` in ${property.area_name}`)
-        ? `${property.property_type}${/^(Flat|Studio)$/.test(kind) ? '' : ` ${kind.toLowerCase()}`} in ${property.area_name}`
-        : null;
+    const verdict = getVerdict(property.rent, marketStat);
+    const image = photoFailed ? null : listingPhoto(property.image_url);
+    const href = `/properties/${property.property_id}`;
+    const title = listingTitle(property.address, property.area_name);
     const site = sourceSite(property.source, property.source_url);
-    const months = property.deposit && property.rent ? Math.round((property.deposit / property.rent) * 2) / 2 : null;
-    const maintenance = property.maintenance_included ? 'maintenance included'
-        : property.maintenance ? `+ ${formatINR(property.maintenance)} maintenance` : null;
-    const facts = [
-        property.size ? `${property.size.toLocaleString('en-IN')} sq ft` : null,
-        property.furnishing_status?.toLowerCase().replace('-', ' ') ?? null,
-        months ? `${months} ${months === 1 ? 'month' : 'months'} deposit` : null,
-    ].filter(Boolean).join(', ');
-    const suits = suitsLine(property.tenants);
+    const below = verdict?.label === 'UNDER MARKET' ? verdict.median - property.rent : 0;
 
     return (
         <article className="property-card card pressable group relative flex h-full flex-col overflow-hidden">
-            <PhotoStrip
-                photos={listingPhotos(property.image_url)}
-                total={property.photo_count}
-                alt={`${property.property_type} in ${property.area_name}`}
-                href={`/properties/${property.property_id}`}
-                priority={priority}
-                noPhotoText={`No photos on ${site === 'Listed by owner' ? 'this listing' : site}`}
-            />
+            {/* The title link's overlay covers the whole card, photo included. */}
+            <div className="relative aspect-[4/3] w-full overflow-hidden bg-fill">
+                {image ? (
+                    <img
+                        src={image}
+                        alt={`${property.property_type} in ${property.area_name}`}
+                        className="h-full w-full object-cover transition-transform duration-500 ease-[var(--ease-out)] group-hover:scale-[1.03]"
+                        loading={priority ? 'eager' : 'lazy'}
+                        fetchPriority={priority ? 'high' : 'auto'}
+                        decoding="async"
+                        onError={() => setPhotoFailed(true)}
+                    />
+                ) : (
+                    <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-fill to-surface-2 text-label-3">
+                        <svg aria-hidden width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinejoin="round">
+                            <path d="M3.5 10.5 12 3.5l8.5 7V20.5h-6v-6.5h-5v6.5h-6z" />
+                        </svg>
+                        <span className="text-caption">No photos on {site === 'Listed by owner' ? 'this listing' : site}</span>
+                    </div>
+                )}
+                <span className="material absolute left-3 top-3 rounded-full px-2.5 py-1 text-caption font-semibold text-label">
+                    {property.property_type || 'Flat'}
+                </span>
+            </div>
 
-            <div className="flex flex-grow flex-col p-4">
+            <button
+                onClick={handleToggleSave}
+                className="material absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full transition-transform duration-150 active:scale-90"
+                aria-label={isSaved ? 'Remove from saved' : 'Save flat'}
+                aria-pressed={isSaved}
+            >
+                <svg xmlns="http://www.w3.org/2000/svg" className={`h-[18px] w-[18px] ${isSaved ? 'text-bad' : 'text-label'}`} fill={isSaved ? 'currentColor' : 'none'} viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+                </svg>
+            </button>
+
+            <div className="flex flex-grow flex-col p-5">
                 <div className="flex items-start justify-between gap-3">
-                    <p className="min-w-0">
-                        <span className="price text-[1.5rem] leading-tight">{formatINR(property.rent)}</span>
-                        <span className="text-footnote text-label-2"> a month{maintenance && <span className="block num">{maintenance}</span>}</span>
-                    </p>
-                    <button
-                        type="button"
-                        onClick={handleToggleSave}
-                        className="relative z-[2] -mr-2 -mt-1.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-label transition-transform duration-150 active:scale-90"
-                        aria-label={isSaved ? 'Remove from saved' : 'Save flat'}
-                        aria-pressed={isSaved}
-                    >
-                        <Heart size={24} weight={isSaved ? 'fill' : 'regular'} aria-hidden />
-                    </button>
-                </div>
-
-                {/* The title link covers the whole card; the photo strip and heart sit above it. */}
-                <h3 className="mt-2 text-headline">
-                    <Link href={`/properties/${property.property_id}`} prefetch={false} className="line-clamp-2 after:absolute after:inset-0 after:content-['']">
-                        {heading ?? `${property.property_type}, ${title}`}
+                    <Link href={href} className="min-w-0 after:absolute after:inset-0 after:content-['']">
+                        <h3 className="text-headline line-clamp-1" title={property.address}>{title}</h3>
+                        <p className="mt-0.5 line-clamp-1 text-footnote text-label-2">
+                            {property.area_name}
+                            {property.size ? <span className="num"> · {property.size} sq ft</span> : null}
+                            {property.furnishing_status ? <> · {property.furnishing_status}</> : null}
+                        </p>
                     </Link>
-                </h3>
-                <p className="mt-0.5 text-footnote text-label-2">{!heading && <>{property.area_name}<br /></>}<span className="num">{facts}</span></p>
-                {suits && <p className="mt-1 text-footnote text-label-2">{suits}</p>}
-
-                <div className="mt-auto flex items-baseline justify-between gap-3 pt-3 text-footnote">
-                    {!verdict ? (
-                        <span className="text-label-2">Too few similar flats to compare</span>
-                    ) : verdict.label === 'AT MARKET' ? (
-                        <span className="font-semibold">Usual rent for this area</span>
-                    ) : (
-                        <span className={`font-semibold num ${verdict.label === 'UNDER MARKET' ? 'text-good' : 'text-bad'}`}>
-                            {formatINR(gap)} {verdict.label === 'UNDER MARKET' ? 'below' : 'above'} usual
-                        </span>
-                    )}
-                    {property.seen && <span className="shrink-0 text-caption text-label-2">{property.seen}</span>}
                 </div>
+
+                <div className="mt-auto flex items-end justify-between gap-3 pt-5">
+                    <p className="text-title-3 num">
+                        {formatINR(property.rent)}<span className="text-footnote font-normal text-label-2">/mo</span>
+                    </p>
+                    {verdict ? (
+                        <VerdictPill verdict={verdict} size="sm" />
+                    ) : (
+                        <span className="text-caption text-label-3">Too few comparables</span>
+                    )}
+                </div>
+                <p className="mt-2 flex items-center justify-between gap-2 text-caption text-label-2">
+                    <span>{site}</span>
+                    {below > 0 ? (
+                        <span className="num font-semibold text-good">{formatINR(below)} below typical</span>
+                    ) : verdict ? (
+                        <span className="num">Typical {formatINR(verdict.median)} · {verdict.count} flats</span>
+                    ) : null}
+                </p>
             </div>
         </article>
     );

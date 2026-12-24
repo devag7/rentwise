@@ -44,7 +44,7 @@ export default function PaidRentForm({ areas }: { areas: { area_id: number; name
     if (done) {
         return (
             <div className="card p-8 text-center" role="status">
-                <p className="text-title-3">Thanks, your rent is counted.</p>
+                <p className="text-title-3">Thanks — your rent is counted.</p>
                 <p className="mt-2 text-label-2">It stays anonymous and shows up as part of the median once 3 people report the same area and BHK.</p>
             </div>
         );
@@ -54,7 +54,7 @@ export default function PaidRentForm({ areas }: { areas: { area_id: number; name
         <form onSubmit={submit} className="card p-6 sm:p-8">
             <h2 className="text-title-3">What do you actually pay?</h2>
             <p className="mt-2 max-w-xl text-callout text-label-2">
-                Asking rent isn&apos;t always what people pay. Add yours without an account or email and help everyone negotiate.
+                Asking rent isn&apos;t always what people pay. Add yours anonymously — no account, no email — and help everyone negotiate.
             </p>
             <div className="mt-6 grid grid-cols-2 items-end gap-4 md:grid-cols-5">
                 <div className="col-span-2 md:col-span-1">
