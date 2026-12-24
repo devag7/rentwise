@@ -147,7 +147,7 @@ Deno.serve(async (req) => {
     }
     const localities = localitiesForSlot(slotOverride);
 
-    const run = await runActor<ApifyItem>(ACTOR, { searchMode: 'rent', city: 'Bangalore', localities, maxResults: MAX_RESULTS }, 3);
+    const run = await runActor<ApifyItem>(ACTOR, { searchMode: 'rent', city: 'Bangalore', localities, maxResults: MAX_RESULTS });
     if (!run.ok) return json({ error: run.error, detail: run.detail }, run.status);
     const items = run.items;
 

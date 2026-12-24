@@ -6,8 +6,8 @@ old Docker cron as a fallback.
 
 | Function | Called by | Auth | What it does |
 |---|---|---|---|
-| `sync-nobroker` | pg_cron hourly at :20 (phase 22) | service role | Reads 8 of NoBroker's public area pages per run (free, ~200 listings with all photos and details) → `properties`, and takes down flats NoBroker marks as let. Falls back to Apify `thirdwatch~nobroker-scraper` at 06:00 / 18:00 IST if NoBroker refuses |
-| `sync-magicbricks` | nothing since phase 22 | service role | Apify `thirdwatch~magicbricks-scraper` → `properties`. One photo and a building link per listing at three times the price, so it is off |
+| `sync-nobroker` | pg_cron 06:00 / 18:00 IST | service role | Apify `thirdwatch~nobroker-scraper` → `properties` |
+| `sync-magicbricks` | pg_cron 06:15 IST | service role | Apify `thirdwatch~magicbricks-scraper` → `properties` (60 listings/run, 4 of 16 localities per day) |
 | `send-alerts` | pg_cron 09:00 IST | service role | One Resend email per watcher address with new matching listings |
 | `check-rent` | browser (`supabase.functions.invoke`) | none (`verify_jwt = false`) | "Is this rent fair?" verdict from `market_stats` |
 
@@ -36,8 +36,6 @@ Then in the Supabase SQL editor:
    `db/migrations/supabase_migration_phase16_schedules.sql` and run it.
 4. Run `db/migrations/supabase_migration_phase19_magicbricks_apify.sql`
    (MagicBricks once a day via Apify).
-5. Run `db/migrations/supabase_migration_phase22_direct_listings.sql` (detail
-   columns, hourly NoBroker import, expiry, the `live_flats` view).
 
 ## Email
 
@@ -49,17 +47,6 @@ Email Routing (root MX `route*.mx.cloudflare.net`) and forwarded to the owner's
 Gmail.
 
 ## Manual runs
-
-In the SQL editor (uses the stored cron secret):
-
-```sql
-select public.invoke_edge_function('sync-nobroker', '{"from": 0, "pages": 25}');
--- the answer, a minute later:
-select status_code, content from net._http_response order by created desc limit 1;
-```
-
-`from` is a page index (62 areas, first pages first), `pages` up to 25, `checks`
-up to 40 unseen listings to re-open, `"apify": true` uses the actor instead.
 
 ```bash
 curl -X POST https://<ref>.supabase.co/functions/v1/sync-magicbricks \
