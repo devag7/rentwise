@@ -108,6 +108,9 @@ test('photos use the real name of the large size, display photo first, approved 
 test('files a flat under a neighbourhood, never a road or the city', () => {
     assert.equal(areaOf(raw({ nbLocality: 'Krishnarajapura' })), 'KR Puram');
     assert.equal(areaOf(raw({ nbLocality: 'RR Nagar' })), 'Rajarajeshwari Nagar');
+    for (const [from, to] of [['J. P. Nagar', 'JP Nagar'], ['J.P. Nagar', 'JP Nagar'], ['C V Raman Nagar', 'CV Raman Nagar'], ['HSR Layout', 'HSR Layout'], ['K R Puram', 'KR Puram'], ['BTM Layout', 'BTM Layout'], ['Hudi', 'Hoodi']]) {
+        assert.equal(areaOf(raw({ nbLocality: from })), to);
+    }
     assert.equal(areaOf(raw({ nbLocality: '100 Feet Road', breadcrumbUrls: [] }), 'Koramangala'), 'Koramangala');
     assert.equal(areaOf(raw({ nbLocality: 'East Bangalore', breadcrumbUrls: [{}, { name: 'Hoodi' }] }), 'Whitefield'), 'Hoodi');
     assert.equal(areaOf(raw({ nbLocality: 'Lakeview Residency' }), 'Hennur'), 'Hennur');

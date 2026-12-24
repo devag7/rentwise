@@ -241,12 +241,16 @@ const iso = (ms: unknown): string | null =>
 
 const tidy = (s?: string): string => (s ?? '').replace(/\s+/g, ' ').trim();
 
+/** "J. P. Nagar", "C V Raman Nagar" -> "JP Nagar", "CV Raman Nagar": one spelling, one market. */
+const joinInitials = (s: string): string =>
+    s.replace(/\b([A-Z])(?:\.\s*|\s+)(?=[A-Z](?:\.|\s))/g, '$1').replace(/\b([A-Z]{2,4})\.\s*/g, '$1 ').trim();
+
 /** NoBroker's spelling -> the name RentWise already uses. */
 const AREA_NAMES: Record<string, string> = {
     krishnarajapura: 'KR Puram', 'krishna raja puram': 'KR Puram', 'rr nagar': 'Rajarajeshwari Nagar',
     'indira nagar': 'Indiranagar', arakere: 'Arekere', nagawara: 'Nagavara', harlur: 'Haralur', ulsoor: 'Halasuru',
     'electronics city': 'Electronic City', malleswaram: 'Malleshwaram', 'sahakara nagar': 'Sahakar Nagar',
-    'pulikeshi nagar': 'Frazer Town', 'hennur gardens': 'Hennur',
+    'pulikeshi nagar': 'Frazer Town', 'hennur gardens': 'Hennur', hudi: 'Hoodi',
 };
 
 /** Roads, buildings and catch-alls NoBroker uses as a locality: they don't name the neighbourhood. */
@@ -255,7 +259,7 @@ const NOT_AN_AREA =
 
 /** The neighbourhood of a listing found on `pageArea`'s page. */
 export function areaOf(o: RawNoBroker, pageArea?: string): string | null {
-    for (const name of [tidy(o.nbLocality), tidy(o.breadcrumbUrls?.[1]?.name)]) {
+    for (const name of [o.nbLocality, o.breadcrumbUrls?.[1]?.name].map((n) => joinInitials(tidy(n)))) {
         if (!name) continue;
         const same = AREA_NAMES[name.toLowerCase()];
         if (same) return same;
