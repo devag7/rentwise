@@ -11,10 +11,10 @@ import { BASE_URL, bhkSlug, formatDate, getCityStats, todayIST, type Bhk } from 
 import { Breadcrumbs, CheckCta, FaqSection, FlatGrid, JsonLd, breadcrumbJsonLd, faqJsonLd, type Faq } from '../rent/_ui';
 
 export const revalidate = 3600;
-export const dynamicParams = false;
 
-export function generateStaticParams() {
-    return CITY_SEARCHES.map((s) => ({ search: s.slug }));
+// Made on the first visit and then kept, so a build never needs the database.
+export function generateStaticParams(): Array<{ search: string }> {
+    return [];
 }
 
 type Params = Promise<{ search: string }>;
