@@ -17,6 +17,11 @@ import { runActor } from '../_shared/apify.ts';
 
 const ACTOR = 'thirdwatch~nobroker-scraper';
 
+// Apify free plan: $5 of usage a month. Since 22 Dec 2026 this actor bills
+// $1 per 1,000 results, so 2 runs a day x 50 = ~3,100 results (~$3.10) in a
+// 31-day month, leaving room for sync-magicbricks on the same account.
+const MAX_RESULTS = 50;
+
 const BANGALORE_LOCALITIES = [
     'Indiranagar', 'Koramangala', 'HSR Layout', 'Whitefield', 'Marathahalli',
     'Bellandur', 'Jayanagar', 'BTM Layout', 'Electronic City', 'Banashankari',
@@ -140,7 +145,7 @@ Deno.serve(async (req) => {
         city: 'Bangalore',
         localities,
         ownerOnly: false,
-        maxResults: 80,
+        maxResults: MAX_RESULTS,
     };
 
     const run = await runActor<ApifyItem>(ACTOR, input);

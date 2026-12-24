@@ -5,7 +5,9 @@
  * got data from Supabase. Invoked once a day by pg_cron (phase 19).
  *
  * Secrets: APIFY_API_TOKEN (shared with sync-nobroker).
- * Cost: the actor bills ~$0.003 per listing, so MAX_RESULTS caps each run.
+ * Cost: the actor bills ~$0.003 per listing, so MAX_RESULTS caps each run:
+ * 1 run a day x 15 = ~465 listings (~$1.40) in a 31-day month. With
+ * sync-nobroker (~$3.10) that stays inside Apify's free $5 a month.
  *
  * ZERO FAKE DATA:
  *   - property_type from bhk only; listings without it are skipped
@@ -18,7 +20,7 @@ import { AreaIndex, upsertListings, type ScrapedListing } from '../_shared/listi
 import { runActor } from '../_shared/apify.ts';
 
 const ACTOR = 'thirdwatch~magicbricks-scraper';
-const MAX_RESULTS = 60;
+const MAX_RESULTS = 15;
 
 const BANGALORE_LOCALITIES = [
     'HSR Layout', 'Koramangala', 'Indiranagar', 'Whitefield',
