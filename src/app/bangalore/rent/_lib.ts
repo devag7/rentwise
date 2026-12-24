@@ -1,16 +1,16 @@
 import { cache } from 'react';
 import { createPublicClient } from '@/utils/supabase/public';
 import { getMarketStats, marketKey, areaSlug, BHK_TYPES, MIN_COMPS, formatINR, type MarketStat } from '@/utils/market';
-import { CARD_COLUMNS, toProperty, queryActive, getAreas } from '@/utils/listings';
-import { getHiddenPropertyIds } from '@/utils/reports';
-import type { Property } from '@/components/PropertyCard';
+import { queryActive, getAreas } from '@/utils/listings';
+import { cachedUnlessEmpty } from '@/utils/cachedReads';
+import { parseFilters } from '@/utils/flatFilters';
+import { searchFlats, type SearchResult } from '@/utils/flats';
 
 export const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://rentwise.devshipit.com';
 
 export type Bhk = (typeof BHK_TYPES)[number];
 
 export const HISTORY_DAYS = 180;
-export const LISTING_LIMIT = 12;
 
 /** "2bhk" → "2BHK"; anything else → null. */
 export function bhkFromSlug(slug: string): Bhk | null {
@@ -107,22 +107,9 @@ export const getAreaHistory = cache(async (areaId: number, propertyType?: string
     return out;
 });
 
-/** Cheapest active listings in an area (optionally one BHK), minus community-hidden ones. */
-export async function getCheapestListings(areaId: number, propertyType?: string): Promise<Property[]> {
-    const supabase = createPublicClient();
-    const [{ data }, hidden] = await Promise.all([
-        queryActive((activeOnly) => {
-            let q = supabase.from('properties').select(CARD_COLUMNS).eq('area_id', areaId).gt('rent', 0);
-            if (activeOnly) q = q.eq('is_active', true);
-            if (propertyType) q = q.eq('property_type', propertyType);
-            return q.order('rent', { ascending: true }).limit(LISTING_LIMIT + 12);
-        }),
-        getHiddenPropertyIds(supabase),
-    ]);
-    return ((data || []) as Record<string, unknown>[])
-        .map(toProperty)
-        .filter(p => !hidden.has(p.property_id))
-        .slice(0, LISTING_LIMIT);
+/** Flats to let in an area, best listings first, and how many there are in all. */
+export function getAreaFlats(areaId: number, propertyType?: string): Promise<SearchResult> {
+    return searchFlats({ ...parseFilters(() => null), area: areaId, sizes: propertyType ? [propertyType] : [] });
 }
 
 export function listingsHref(areaId: number, propertyType?: string): string {
@@ -153,7 +140,7 @@ function percentileCont(sorted: number[], p: number): number {
  * view uses (active, rent > 0, area and type known). A type with fewer than
  * MIN_COMPS listings is left out rather than estimated.
  */
-export const getCityStats = cache(async (): Promise<Partial<Record<Bhk, CityStat>>> => {
+async function readCityStats(): Promise<Partial<Record<Bhk, CityStat>>> {
     const supabase = createPublicClient();
     const rents = new Map<string, number[]>();
     const PAGE = 1000;
@@ -190,7 +177,9 @@ export const getCityStats = cache(async (): Promise<Partial<Record<Bhk, CityStat
         };
     }
     return out;
-});
+}
+
+export const getCityStats = cachedUnlessEmpty('city-stats', readCityStats, {});
 
 /** "December 2026" for the current IST month. */
 export function monthYearIST(): string {

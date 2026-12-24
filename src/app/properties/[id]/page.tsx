@@ -13,7 +13,7 @@ import ShareListing from '@/components/property/ShareListing';
 import PhotoGallery from '@/components/property/PhotoGallery';
 import ReportListing from '@/components/property/ReportListing';
 import { createPublicClient } from '@/utils/supabase/public';
-import { getMarketStats, marketKey, getVerdict, formatINR } from '@/utils/market';
+import { areaSlug, getMarketStats, marketKey, getVerdict, formatINR } from '@/utils/market';
 import { listingPhotos, listingTitle, sourceSite, isBuildingPage, seenAgo, suitsLine } from '@/utils/display';
 import MarketBar from '@/components/ui/MarketBar';
 import { ArrowSquareOut, WarningCircle } from '@phosphor-icons/react/dist/ssr';
@@ -45,16 +45,24 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     const p = await getProperty(id);
     if (!p) return { title: 'Listing not found' };
 
-    // Many listings share type, area and rent, so name the building where the listing gives one,
-    // and fall back to the listing number so every page keeps a title of its own.
-    const name = listingTitle(p.address, p.area_name);
-    const where = name.endsWith(` in ${p.area_name}`) ? `${p.area_name} (listing ${id})` : `${name}, ${p.area_name}`;
-    const title = `${p.property_type || 'Flat'} for rent at ${where}: ${formatINR(p.rent)}/mo`;
-    const description = (p.description || `${p.property_type} at ${p.address}, ${p.area_name}. Fair-rent verdict from real market comparables on RentWise.`).slice(0, 155);
+    // People look flats up by building, so the building leads. Without one, the
+    // listing number keeps each page's title its own.
+    const name = p.society || listingTitle(p.address, p.area_name);
+    const kind = p.property_type || 'Flat';
+    const title = name.endsWith(` in ${p.area_name}`)
+        ? `${kind} for rent in ${p.area_name}: ${formatINR(p.rent)} a month (flat ${id})`
+        : `${kind} for rent in ${name}, ${p.area_name}: ${formatINR(p.rent)} a month`;
+    const photos = listingPhotos(p.image_url);
+    const suits = suitsLine(p.tenants);
+    const description = [
+        `${kind} to let in ${p.society ? `${p.society}, ` : ''}${p.area_name}, Bangalore at ${formatINR(p.rent)} a month.`,
+        [p.size ? `${p.size.toLocaleString('en-IN')} sq ft` : null, p.furnishing_status?.toLowerCase().replace('-', ' '), p.deposit ? `deposit ${formatINR(p.deposit)}` : null, suits ? suits.toLowerCase() : null].filter(Boolean).join(', ') + '.',
+        `${photos.length > 1 ? `${photos.length} photos, and` : 'See'} how the rent compares with similar flats nearby.`,
+    ].filter((x) => x !== '.').join(' ');
     return {
         title,
         description,
-        openGraph: { title, description, type: 'article', ...(p.image_url ? { images: [p.image_url.split(',')[0]] } : {}) },
+        openGraph: { title, description, type: 'article', ...(photos[0] ? { images: [photos[0]] } : {}) },
         alternates: { canonical: `/properties/${id}` },
     };
 }
@@ -95,30 +103,55 @@ export default async function PropertyDetails({ params }: { params: Promise<{ id
         .slice(0, 4);
     const isActive = property.is_active !== false;
 
+    const photoAlt = `${property.property_type || 'Flat'} in ${property.area_name}`;
+    const bedrooms = Number(property.property_type?.match(/^(\d+)BHK/)?.[1]) || null;
+    const where = {
+        '@type': 'PostalAddress',
+        streetAddress: property.address,
+        addressLocality: property.area_name,
+        addressRegion: 'Karnataka',
+        addressCountry: 'IN',
+    };
     const jsonLd = {
         '@context': 'https://schema.org',
-        '@type': 'RealEstateListing',
-        name: `${property.property_type} for rent in ${property.area_name}`,
-        description: property.description || property.address,
-        url: `${BASE_URL}/properties/${property.property_id}`,
-        ...(images[0] ? { image: images[0] } : {}),
-        address: {
-            '@type': 'PostalAddress',
-            streetAddress: property.address,
-            addressLocality: property.area_name,
-            addressRegion: 'Karnataka',
-            addressCountry: 'IN',
-        },
-        offers: {
-            '@type': 'Offer',
-            price: property.rent,
-            priceCurrency: 'INR',
-            availability: isActive ? 'https://schema.org/InStock' : 'https://schema.org/SoldOut',
-        },
-        ...(property.size ? { floorSize: { '@type': 'QuantitativeValue', value: property.size, unitCode: 'FTK' } } : {}),
+        '@graph': [
+            {
+                '@type': 'RealEstateListing',
+                name: `${property.property_type} for rent in ${property.society ? `${property.society}, ` : ''}${property.area_name}`,
+                description: property.description || property.address,
+                url: `${BASE_URL}/properties/${property.property_id}`,
+                ...(property.created_at ? { datePosted: property.created_at } : {}),
+                ...(images.length ? { image: images.slice(0, 6) } : {}),
+                about: {
+                    '@type': 'Apartment',
+                    name: property.society || photoAlt,
+                    address: where,
+                    ...(bedrooms ? { numberOfBedrooms: bedrooms } : {}),
+                    ...(property.bathrooms ? { numberOfBathroomsTotal: property.bathrooms } : {}),
+                    ...(property.size ? { floorSize: { '@type': 'QuantitativeValue', value: property.size, unitCode: 'FTK' } } : {}),
+                    ...(typeof property.pets_allowed === 'boolean' ? { petsAllowed: property.pets_allowed } : {}),
+                    ...(property.latitude && property.longitude ? { geo: { '@type': 'GeoCoordinates', latitude: property.latitude, longitude: property.longitude } } : {}),
+                },
+                offers: {
+                    '@type': 'Offer',
+                    businessFunction: 'http://purl.org/goodrelations/v1#LeaseOut',
+                    price: property.rent,
+                    priceCurrency: 'INR',
+                    priceSpecification: { '@type': 'UnitPriceSpecification', price: property.rent, priceCurrency: 'INR', unitCode: 'MON' },
+                    availability: isActive ? 'https://schema.org/InStock' : 'https://schema.org/SoldOut',
+                },
+            },
+            {
+                '@type': 'BreadcrumbList',
+                itemListElement: [
+                    { '@type': 'ListItem', position: 1, name: 'Flats', item: `${BASE_URL}/properties` },
+                    { '@type': 'ListItem', position: 2, name: `Rent in ${property.area_name}`, item: `${BASE_URL}/bangalore/rent/${areaSlug(property.area_name)}` },
+                    { '@type': 'ListItem', position: 3, name: property.society || photoAlt, item: `${BASE_URL}/properties/${property.property_id}` },
+                ],
+            },
+        ],
     };
 
-    const photoAlt = `${property.property_type || 'Flat'} in ${property.area_name}`;
     const name = property.society || listingTitle(property.address, property.area_name);
     const heading = name.endsWith(` in ${property.area_name}`)
         ? `${property.property_type} for rent in ${property.area_name}`
@@ -175,7 +208,7 @@ export default async function PropertyDetails({ params }: { params: Promise<{ id
                     <ol className="flex flex-wrap items-center gap-x-2 text-footnote text-label-2">
                         <li><Link href="/properties" className="underline-offset-4 hover:underline">Flats</Link></li>
                         <li aria-hidden>/</li>
-                        <li><Link href={`/properties?area_id=${areaId}`} className="underline-offset-4 hover:underline">{property.area_name}</Link></li>
+                        <li><Link href={`/bangalore/rent/${areaSlug(property.area_name)}`} className="underline-offset-4 hover:underline">{property.area_name}</Link></li>
                     </ol>
                 </nav>
                 <PhotoGallery photos={images} alt={photoAlt} empty={`No photos on ${onSite}`} />

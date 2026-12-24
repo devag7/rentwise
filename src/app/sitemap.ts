@@ -1,7 +1,8 @@
 import type { MetadataRoute } from 'next';
 import { createPublicClient, hasSupabaseEnv } from '@/utils/supabase/public';
-import { getMarketStats, marketKey, areaSlug, BHK_TYPES, MIN_COMPS } from '@/utils/market';
+import { fetchAllRows, getMarketStats, marketKey, areaSlug, BHK_TYPES, MIN_COMPS } from '@/utils/market';
 import { getAreas, queryActive } from '@/utils/listings';
+import { CITY_SEARCHES } from '@/utils/citySearches';
 
 const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://rentwise.devshipit.com';
 
@@ -15,8 +16,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         { url: `${BASE_URL}/bangalore/rent`, changeFrequency: 'daily', priority: 0.9 },
         { url: `${BASE_URL}/insights`, changeFrequency: 'daily', priority: 0.8 },
         { url: `${BASE_URL}/data`, changeFrequency: 'daily', priority: 0.6 },
-        { url: `${BASE_URL}/login`, changeFrequency: 'monthly', priority: 0.3 },
-        { url: `${BASE_URL}/register`, changeFrequency: 'monthly', priority: 0.3 },
+        ...CITY_SEARCHES.map((s) => ({ url: `${BASE_URL}/bangalore/${s.slug}`, changeFrequency: 'daily' as const, priority: 0.9 })),
     ];
 
     if (!hasSupabaseEnv()) return staticRoutes;
@@ -25,14 +25,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         // Cookie-less client: sitemap only needs public data and may run
         // outside a request scope (e.g. at build time).
         const supabase = createPublicClient();
-        const [stats, areas, { data }] = await Promise.all([
+        // Flats without a photo say little, so they aren't offered to search engines.
+        const [stats, areas, flats] = await Promise.all([
             getMarketStats(supabase),
             getAreas(supabase),
-            queryActive((activeOnly) => {
-                let q = supabase.from('properties').select('property_id, scraped_at');
+            fetchAllRows<{ property_id: number; scraped_at: string | null }>((from, to) => queryActive((activeOnly) => {
+                let q = supabase.from('properties').select('property_id, scraped_at').like('image_url', 'http%');
                 if (activeOnly) q = q.eq('is_active', true);
-                return q.order('property_id', { ascending: false }).limit(1000);
-            }),
+                return q.order('property_id', { ascending: false }).range(from, to);
+            })),
         ]);
 
         // Area + area/BHK pages, only for markets that actually exist.
@@ -53,7 +54,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
             }
         }
 
-        const propertyRoutes: MetadataRoute.Sitemap = ((data || []) as { property_id: number; scraped_at: string | null }[]).map((p) => ({
+        const propertyRoutes: MetadataRoute.Sitemap = flats.map((p) => ({
             url: `${BASE_URL}/properties/${p.property_id}`,
             lastModified: p.scraped_at ? new Date(p.scraped_at) : undefined,
             changeFrequency: 'daily',
