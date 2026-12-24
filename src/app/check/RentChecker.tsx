@@ -123,8 +123,7 @@ export default function RentChecker() {
                                 count={result.stat.count}
                             />
                             <p className="mt-4 text-callout text-label-2">
-                                Compared with <span className="num">{result.stat.count}</span> live {result.parsed.property_type} listings in {result.parsed.area_name}. The dot is this rent, the line is the median
-                                {result.stat.p25 && result.stat.p75 ? ', the dark band is the typical range' : ''}.
+                                Compared with <span className="num">{result.stat.count}</span> live {result.parsed.property_type} listings in {result.parsed.area_name}. The square is this rent and the line is the usual one.{result.stat.p25 && result.stat.p75 ? ' Half of them ask inside the dark band.' : ''}
                             </p>
                         </div>
                     ) : result.stat ? (

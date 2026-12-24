@@ -1,58 +1,87 @@
 'use client'
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { Images, X } from '@phosphor-icons/react';
 
-/** Main photo plus a thumbnail strip; tapping a thumbnail shows it large. */
-export default function PhotoGallery({ photos, alt }: { photos: string[]; alt: string }) {
-    const [current, setCurrent] = useState(0);
-    const [failed, setFailed] = useState<Set<number>>(() => new Set());
-    const visible = photos.map((src, i) => ({ src, i })).filter(p => !failed.has(p.i));
+/**
+ * Photos first: a strip to swipe on phones, one large and up to four small on
+ * wider screens, and every photo at full size in the viewer.
+ */
+export default function PhotoGallery({ photos, alt, empty }: { photos: string[]; alt: string; empty: string }) {
+    const [failed, setFailed] = useState<readonly string[]>([]);
+    const [at, setAt] = useState(0);
+    const viewer = useRef<HTMLDialogElement>(null);
+    const [open, setOpen] = useState(false);
+    const visible = photos.filter((p) => !failed.includes(p));
+    const drop = (src: string) => setFailed((f) => [...f, src]);
+
     if (visible.length === 0) {
-        return (
-            <div className="flex aspect-[16/9] w-full items-center justify-center rounded-[var(--radius-panel)] bg-surface-2 text-footnote text-label-3 sm:aspect-[3/1]">
-                No photos for this listing
-            </div>
-        );
+        return <div className="flex aspect-[16/9] w-full items-center justify-center bg-fill px-6 text-center text-callout text-label-2 sm:aspect-[4/1] sm:rounded-[var(--radius-card)]">{empty}</div>;
     }
-    const main = visible.find(p => p.i === current) ?? visible[0];
-    const markFailed = (i: number) => setFailed(prev => new Set(prev).add(i));
+
+    const show = (i: number) => {
+        setOpen(true);
+        viewer.current?.showModal();
+        // After the photos have been laid out in the opened dialog.
+        requestAnimationFrame(() => viewer.current?.querySelector(`[data-photo="${i}"]`)?.scrollIntoView({ block: 'start' }));
+    };
+    const side = visible.length >= 5 ? 4 : visible.length >= 3 ? 2 : visible.length - 1;
 
     return (
-        <div className="flex flex-col gap-2">
-            <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[var(--radius-panel)] bg-fill sm:aspect-[16/9]">
-                <img
-                    key={main.src}
-                    src={main.src}
-                    alt={`${alt}, photo ${main.i + 1}`}
-                    fetchPriority={main.i === 0 ? 'high' : 'auto'}
-                    decoding="async"
-                    onError={() => markFailed(main.i)}
-                    className="h-full w-full object-cover"
-                />
-                {visible.length > 1 && (
-                    <span className="material absolute bottom-3 right-3 rounded-full px-2.5 py-1 text-caption font-semibold text-label num">
-                        {visible.findIndex(p => p.i === main.i) + 1} / {visible.length}
-                    </span>
-                )}
-            </div>
-            {visible.length > 1 && (
-                <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Photos">
-                    {visible.map(p => (
-                        <button
-                            key={p.src}
-                            type="button"
-                            onClick={() => setCurrent(p.i)}
-                            aria-label={`Show photo ${p.i + 1}`}
-                            aria-current={p.i === main.i}
-                            className={`aspect-[4/3] w-24 shrink-0 overflow-hidden rounded-[var(--radius-control)] bg-fill transition-opacity duration-200 sm:w-32 ${
-                                p.i === main.i ? 'ring-2 ring-accent' : 'opacity-70 hover:opacity-100'
-                            }`}
-                        >
-                            <img src={p.src} alt="" loading="lazy" decoding="async" onError={() => markFailed(p.i)} className="h-full w-full object-cover" />
+        <div>
+            {/* Phones */}
+            <div className="relative sm:hidden">
+                <div
+                    onScroll={(e) => { const i = Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth); if (i !== at) setAt(i); }}
+                    className="scrollbar-hide flex aspect-[4/3] snap-x snap-mandatory overflow-x-auto bg-fill"
+                >
+                    {visible.map((src, i) => (
+                        <button key={src} type="button" onClick={() => show(i)} aria-label={`Photo ${i + 1} of ${visible.length}, open full size`} className="h-full w-full shrink-0 snap-start snap-always">
+                            <img src={src} alt={i === 0 ? alt : ''} referrerPolicy="no-referrer" loading={i === 0 ? 'eager' : 'lazy'} fetchPriority={i === 0 ? 'high' : 'auto'} decoding="async" onError={() => drop(src)} className="h-full w-full object-cover" />
                         </button>
                     ))}
                 </div>
-            )}
+                {visible.length > 1 && (
+                    <span aria-hidden className="pointer-events-none absolute bottom-3 right-3 rounded-[7px] bg-[#151815]/80 px-2.5 py-1 text-footnote font-semibold text-white num">
+                        {Math.min(at + 1, visible.length)}/{visible.length}
+                    </span>
+                )}
+            </div>
+
+            {/* Wider screens */}
+            <div className={`relative hidden aspect-[2.35/1] gap-2 overflow-hidden rounded-[var(--radius-card)] sm:grid ${
+                side === 4 ? 'grid-cols-[2fr_1fr_1fr] grid-rows-2' : side === 2 ? 'grid-cols-[2fr_1fr] grid-rows-2' : side === 1 ? 'grid-cols-2' : ''
+            }`}>
+                {visible.slice(0, side + 1).map((src, i) => (
+                    <button key={src} type="button" onClick={() => show(i)} aria-label={`Photo ${i + 1} of ${visible.length}, open full size`} className={`group min-h-0 overflow-hidden bg-fill ${i === 0 && side > 1 ? 'row-span-2' : ''}`}>
+                        <img src={src} alt={i === 0 ? alt : ''} referrerPolicy="no-referrer" loading={i === 0 ? 'eager' : 'lazy'} fetchPriority={i === 0 ? 'high' : 'auto'} decoding="async" onError={() => drop(src)} className="h-full w-full object-cover transition-[filter] duration-200 group-hover:brightness-90" />
+                    </button>
+                ))}
+                {visible.length > side + 1 && (
+                    <button type="button" onClick={() => show(0)} className="btn btn-sm absolute bottom-3 right-3 bg-surface-3 text-label shadow-card">
+                        <Images size={18} aria-hidden /> All {visible.length} photos
+                    </button>
+                )}
+            </div>
+
+            <dialog
+                ref={viewer}
+                onClose={() => setOpen(false)}
+                aria-label={`Photos of ${alt}`}
+                className="m-0 h-dvh max-h-none w-screen max-w-none overflow-y-auto overscroll-contain bg-[#0c0e0d] p-0 text-white backdrop:bg-[#0c0e0d]"
+            >
+                <div className="sticky top-0 z-10 flex items-center justify-between bg-[#0c0e0d]/90 px-4 py-2">
+                    <p className="text-callout font-semibold num">{visible.length} {visible.length === 1 ? 'photo' : 'photos'}</p>
+                    <button type="button" onClick={() => viewer.current?.close()} aria-label="Close photos" className="-mr-2 flex h-11 w-11 items-center justify-center rounded-[var(--radius-control)] focus-visible:outline-white"><X size={24} aria-hidden /></button>
+                </div>
+                {open && (
+                    <div className="mx-auto flex max-w-4xl flex-col gap-2 pb-10 sm:gap-4 sm:px-4">
+                        {visible.map((src, i) => (
+                            <img key={src} data-photo={i} src={src} alt={`${alt}, photo ${i + 1}`} referrerPolicy="no-referrer" decoding="async" onError={() => drop(src)} className="min-h-40 w-full scroll-mt-16 bg-white/5" />
+                        ))}
+                    </div>
+                )}
+            </dialog>
         </div>
     );
 }

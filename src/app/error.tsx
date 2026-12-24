@@ -16,7 +16,7 @@ export default function Error({
     }, [error]);
 
     return (
-        <div className="flex min-h-[80vh] items-center pt-28 pb-24 sm:pt-32">
+        <div className="flex min-h-[80vh] items-center pt-22 pb-24 sm:pt-26">
             <Container narrow className="text-center">
                 <h1 className="text-title-1 text-balance">Something went wrong.</h1>
                 <p className="mx-auto mt-4 max-w-md text-lead text-label-2 text-balance">

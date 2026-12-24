@@ -5,6 +5,7 @@ import Map, { Marker, NavigationControl } from 'react-map-gl/maplibre';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { Property } from '@/components/PropertyCard';
 import Link from 'next/link';
+import { MapTrifold, X } from '@phosphor-icons/react';
 import { formatINR } from '@/utils/market';
 import { listingPhoto, listingTitle } from '@/utils/display';
 
@@ -25,6 +26,9 @@ const areaCoordinates: Record<string, [number, number]> = {
     'Electronic City': [77.6662, 12.8399],
     'Banashankari': [77.5670, 12.9152],
 };
+
+/** ₹42k, ₹1.2L: short enough for a pin. */
+const shortRent = (n: number) => (n >= 100000 ? `₹${(n / 100000).toFixed(1).replace('.0', '')}L` : `₹${Math.round(n / 1000)}k`);
 
 // Map style follows the OS light/dark setting, like the rest of the site.
 const DARK_QUERY = '(prefers-color-scheme: dark)';
@@ -72,9 +76,7 @@ export default function MapboxCluster({ properties }: Props) {
     if (mapData.length === 0) {
         return (
             <div className="flex min-h-[500px] w-full flex-col items-center justify-center rounded-[var(--radius-panel)] bg-surface-2 p-8 text-center">
-                <svg xmlns="http://www.w3.org/2000/svg" className="mb-4 h-10 w-10 text-label-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6} aria-hidden="true">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
-                </svg>
+                <MapTrifold size={36} aria-hidden className="mb-3 text-label-2" />
                 <h3 className="text-title-3">No flats to show on the map</h3>
                 <p className="mt-2 max-w-md text-label-2">
                     Try fewer filters to see more flats.
@@ -91,7 +93,7 @@ export default function MapboxCluster({ properties }: Props) {
                     : { longitude: mapData[0]?.longitude ?? 77.6411, latitude: mapData[0]?.latitude ?? 12.9783, zoom: 12 }}
                 onClick={() => setSelectedProperty(null)}
                 mapStyle={dark ? 'https://tiles.openfreemap.org/styles/dark' : 'https://tiles.openfreemap.org/styles/positron'}
-                attributionControl={false}
+                attributionControl={{ compact: true }}
             >
                 <NavigationControl position="bottom-right" />
 
@@ -109,11 +111,11 @@ export default function MapboxCluster({ properties }: Props) {
                             }}
                         >
                             <div
-                                className={`cursor-pointer rounded-full px-2.5 py-1 text-caption font-semibold num shadow-card transition-[transform,background-color,color] duration-200 ease-[var(--ease-out)] hover:scale-105 ${
-                                    selected ? 'bg-accent text-on-accent' : 'bg-surface-3 text-label'
+                                className={`cursor-pointer rounded-[7px] px-2 py-0.5 font-sans text-footnote font-bold num shadow-raised transition-[transform,background-color,color] duration-200 ease-[var(--ease-out)] hover:scale-105 ${
+                                    selected ? 'bg-label text-surface' : 'bg-accent text-on-accent'
                                 }`}
                             >
-                                {formatINR(p.rent)}
+                                {shortRent(p.rent)}
                             </div>
                         </Marker>
                     );
@@ -131,13 +133,13 @@ export default function MapboxCluster({ properties }: Props) {
                                 <img src={photo} alt="" className="h-auto w-28 shrink-0 bg-fill object-cover" onError={e => { e.currentTarget.style.display = 'none'; }} />
                             )}
                             <div className="min-w-0 flex-1 p-3.5">
-                                <p className="text-headline num">
-                                    {formatINR(selectedProperty.rent)}<span className="text-footnote font-normal text-label-2">/mo</span>
+                                <p className="pr-6">
+                                    <span className="price text-[1.25rem]">{formatINR(selectedProperty.rent)}</span><span className="text-footnote text-label-2"> a month</span>
                                 </p>
-                                <p className="truncate text-callout">{listingTitle(selectedProperty.address, selectedProperty.area_name)}</p>
+                                <p className="truncate text-callout">{selectedProperty.society || listingTitle(selectedProperty.address, selectedProperty.area_name)}</p>
                                 <p className="truncate text-footnote text-label-2">
-                                    {selectedProperty.property_type} · {selectedProperty.area_name}
-                                    {selectedProperty.exact ? '' : ' · approximate location'}
+                                    {selectedProperty.property_type}, {selectedProperty.area_name}
+                                    {selectedProperty.exact ? '' : ' (approximate place)'}
                                 </p>
                                 <Link href={`/properties/${selectedProperty.property_id}`} className="btn btn-primary btn-sm mt-2.5 w-full">
                                     View flat
@@ -147,9 +149,9 @@ export default function MapboxCluster({ properties }: Props) {
                                 type="button"
                                 onClick={() => setSelectedProperty(null)}
                                 aria-label="Close"
-                                className="material absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full text-label"
+                                className="absolute right-1 top-1 flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] text-label"
                             >
-                                <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+                                <X size={16} aria-hidden />
                             </button>
                         </div>
                     </div>

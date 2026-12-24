@@ -76,8 +76,8 @@ export default function WatchArea({
             <h3 className="text-title-3">{searching ? 'Get emails for this search' : 'Watch an area'}</h3>
             <p className="mt-2 max-w-xl text-callout text-label-2">
                 {searching
-                    ? 'No account needed. We’ll email you when new flats match the area, size and budget below — one email a day at most.'
-                    : 'No account needed. Tell us where you’re looking and we’ll email you when matching flats appear — one email a day at most.'}
+                    ? 'No account needed. We’ll email you when new flats match the area, size and budget below, one email a day at most.'
+                    : 'No account needed. Tell us where you’re looking and we’ll email you when matching flats appear, one email a day at most.'}
             </p>
 
             <form onSubmit={handleSubmit} className="mt-6 grid grid-cols-1 items-end gap-4 sm:grid-cols-2 lg:grid-cols-5">

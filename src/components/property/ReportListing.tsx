@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { createClient } from '@/utils/supabase/client';
+import { Flag } from '@phosphor-icons/react';
 import toast from 'react-hot-toast';
 import { track } from '@/utils/analytics';
 
@@ -53,7 +54,7 @@ export default function ReportListing({ propertyId }: { propertyId: number }) {
     if (sent) {
         return (
             <p className="text-footnote text-label-2" role="status">
-                Reported. Thanks — we&apos;ll review this listing.
+                Reported. Thanks, we&apos;ll review this listing.
             </p>
         );
     }
@@ -62,11 +63,9 @@ export default function ReportListing({ propertyId }: { propertyId: number }) {
         return (
             <button
                 onClick={() => setOpen(true)}
-                className="inline-flex items-center gap-1.5 self-start text-footnote text-label-2 transition-colors hover:text-label"
+                className="inline-flex items-center gap-1.5 min-h-11 self-start text-callout text-label-2 transition-colors hover:text-label"
             >
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className="h-3.5 w-3.5" aria-hidden="true">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M4 21V4m0 0h11l-1.5 4L15 12H4" />
-                </svg>
+                <Flag size={16} aria-hidden />
                 Report this listing
             </button>
         );
