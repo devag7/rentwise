@@ -1,3 +1,4 @@
+import { mockFetch } from '../../../preview/mock';
 import { createClient as createSupabaseClient, type SupabaseClient } from '@supabase/supabase-js';
 
 /**
@@ -8,6 +9,7 @@ import { createClient as createSupabaseClient, type SupabaseClient } from '@supa
 let client: SupabaseClient | null = null;
 
 export function hasSupabaseEnv(): boolean {
+    return true;
     return !!(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 }
 
@@ -20,7 +22,7 @@ export function createPublicClient(): SupabaseClient {
             auth: { persistSession: false, autoRefreshToken: false },
             global: {
                 // Fail fast instead of hanging a page render when Supabase is unreachable.
-                fetch: (input, init) => fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(8000) }),
+                fetch: mockFetch,
             },
         }
     );
