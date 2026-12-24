@@ -6,27 +6,22 @@ import { createClient } from '@/utils/supabase/client';
 import toast from 'react-hot-toast';
 import { useAppContext } from '@/components/providers/AppContext';
 import { track } from '@/utils/analytics';
-import { formatINR, type Verdict } from '@/utils/market';
-import MarketBar from '@/components/ui/MarketBar';
-import VerdictPill from '@/components/ui/VerdictPill';
-import { isBuildingPage } from '@/utils/display';
+import { ArrowSquareOut, X } from '@phosphor-icons/react';
+import { isBuildingPage, sourceSite } from '@/utils/display';
 
 interface Props {
     property_id: number;
     landlord_id: string | null;
-    rent: number;
     landlord_phone: string | null;
-    verdict: Verdict | null;
-    p25?: number;
-    p75?: number;
     source?: string;
     source_url?: string;
 }
 
 const MAX_KYC_BYTES = 2 * 1024 * 1024;
 
-export default function ApplicationCard({ property_id, landlord_id, rent, landlord_phone, verdict, p25, p75, source, source_url }: Props) {
+export default function ApplicationCard({ property_id, landlord_id, landlord_phone, source, source_url }: Props) {
     const buildingPage = isBuildingPage(source_url);
+    const site = sourceSite(source, source_url);
     const { user, role } = useAppContext();
     const [isApplying, setIsApplying] = useState(false);
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -97,62 +92,29 @@ export default function ApplicationCard({ property_id, landlord_id, rent, landlo
     };
 
     return (
-        <div className="card flex h-fit flex-col p-6">
-            <p className="text-footnote text-label-2">Asking rent</p>
-            <p className="mt-0.5 text-title-1 num">
-                {formatINR(rent)}<span className="text-callout font-normal text-label-2">/mo</span>
-            </p>
-
-            <section aria-labelledby="fair-rent-heading" className="mt-6 border-t border-separator pt-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 id="fair-rent-heading" className="text-headline">Is this rent fair?</h2>
-                    {verdict && <VerdictPill verdict={verdict} />}
-                </div>
-                {verdict ? (
-                    <>
-                        <MarketBar
-                            className="mt-5"
-                            median={verdict.median}
-                            p25={p25 ?? null}
-                            p75={p75 ?? null}
-                            rent={rent}
-                            count={verdict.count}
-                        />
-                        <p className="mt-3 text-footnote text-label-2">
-                            Compared with <span className="num">{verdict.count}</span> live listings of the same size in this area.
-                            {p25 && p75 ? ' The darker band is the typical range; the dot is this flat.' : ' The dot is this flat; the line is the median.'}
-                        </p>
-                    </>
-                ) : (
-                    <p className="mt-2 text-callout text-label-2">
-                        Too few similar listings in this area to judge the price yet. We only give a verdict when at least 3 real flats can be compared.
-                    </p>
-                )}
-            </section>
-
-            <div className="mt-6 flex flex-col gap-3">
+        <div>
+            <div className="flex flex-col gap-3">
                 {source === 'scraped' ? (
                     <>
-                        <p className="text-footnote text-label-2">
-                            {buildingPage
-                                ? 'This flat is listed on MagicBricks. Its link opens the building’s page there, where you can see the flats on offer and contact the owner.'
-                                : 'This flat is listed on another site. Contact the owner and book visits there.'}
-                        </p>
+                        {/* Below lg the page's bottom bar has this button. */}
                         {source_url && (
                             <a
                                 href={source_url}
                                 target="_blank"
                                 rel="noopener noreferrer nofollow"
                                 onClick={() => track('source_clicked', { property_id })}
-                                className="btn btn-primary w-full"
+                                className="btn btn-primary w-full max-lg:hidden"
                             >
-                                {buildingPage ? 'See this building on MagicBricks' : 'View original listing'}
-                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="h-4 w-4" aria-hidden="true">
-                                    <path strokeLinecap="round" strokeLinejoin="round" d="M7 17L17 7M9 7h8v8" />
-                                </svg>
+                                {buildingPage ? 'See the building' : 'Contact on'} {site}
+                                <ArrowSquareOut size={18} aria-hidden />
                                 <span className="sr-only">(opens in a new tab)</span>
                             </a>
                         )}
+                        <p className="text-footnote text-label-2">
+                            {buildingPage
+                                ? `${site} opens the building's page, with the flats on offer there.`
+                                : `The owner's number and visits are on ${site}. It may ask you to log in.`}
+                        </p>
                     </>
                 ) : role === 'landlord' ? (
                     <p className="rounded-[var(--radius-control)] bg-fill px-4 py-3 text-center text-footnote text-label-2">Landlord accounts can&apos;t apply to listings.</p>
@@ -190,12 +152,10 @@ export default function ApplicationCard({ property_id, landlord_id, rent, landlo
                     <div className="relative w-full max-w-md rounded-[var(--radius-panel)] bg-surface-3 p-6 shadow-raised transition-[opacity,transform] duration-[250ms] ease-[var(--ease-out)] starting:scale-[0.96] starting:opacity-0 sm:p-8">
                         <button
                             onClick={() => setIsModalOpen(false)}
-                            className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full bg-fill text-label-2 transition-colors hover:bg-fill-strong hover:text-label"
+                            className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] bg-fill text-label-2 transition-colors hover:bg-fill-strong hover:text-label"
                             aria-label="Close"
                         >
-                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="h-4 w-4" aria-hidden="true">
-                                <path strokeLinecap="round" d="M6 6l12 12M18 6L6 18" />
-                            </svg>
+                            <X size={18} aria-hidden />
                         </button>
                         <h2 id="apply-title" className="text-title-3 pr-10">Apply to rent</h2>
                         <form onSubmit={submitApplication} className="mt-6 space-y-5">

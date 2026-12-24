@@ -6,11 +6,34 @@
 /** Source-site "no photo" images: treated as no photo at all. */
 const PLACEHOLDER_IMAGES = [/assets\.nobroker\.in\/static\/img\/.*notxt/i];
 
+/** Every real photo of a listing, in order. */
+export function listingPhotos(imageUrl?: string | null): string[] {
+    return (imageUrl ?? '').split(',').map((u) => u.trim()).filter((u) => u && !PLACEHOLDER_IMAGES.some((re) => re.test(u)));
+}
+
 /** First real photo URL, or null when the listing has none. */
 export function listingPhoto(imageUrl?: string | null): string | null {
-    const url = imageUrl?.split(',')[0]?.trim();
-    if (!url || PLACEHOLDER_IMAGES.some((re) => re.test(url))) return null;
-    return url;
+    return listingPhotos(imageUrl)[0] ?? null;
+}
+
+/** "Seen today", "Seen yesterday", "Seen 5 days ago": when the listing was last still up on its site. */
+export function seenAgo(iso: string | null | undefined, now: number): string | null {
+    const t = iso ? Date.parse(iso) : NaN;
+    if (!Number.isFinite(t)) return null;
+    const days = Math.floor((now - t) / 86_400_000);
+    return days <= 0 ? 'Seen today' : days === 1 ? 'Seen yesterday' : `Seen ${days} days ago`;
+}
+
+/** Who the owner lets to, in a few words, or null when they don't say. */
+export function suitsLine(tenants?: string[] | null): string | null {
+    if (!tenants?.length) return null;
+    const has = (t: string) => tenants.includes(t);
+    const single = has('Bachelors') || (has('Bachelors (men)') && has('Bachelors (women)')) ? 'bachelors'
+        : has('Bachelors (men)') ? 'single men' : has('Bachelors (women)') ? 'single women' : null;
+    if (has('Family') && single === 'bachelors') return 'Family or bachelors';
+    if (has('Family')) return single ? `Family or ${single}` : 'Family only';
+    if (single) return `${single[0].toUpperCase()}${single.slice(1)} only`;
+    return 'Company lease only';
 }
 
 const KINDS: Array<[RegExp, string]> = [

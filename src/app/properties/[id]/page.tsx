@@ -14,8 +14,9 @@ import PhotoGallery from '@/components/property/PhotoGallery';
 import ReportListing from '@/components/property/ReportListing';
 import { createPublicClient } from '@/utils/supabase/public';
 import { getMarketStats, marketKey, getVerdict, formatINR } from '@/utils/market';
-import { listingPhoto, listingTitle, sourceSite, isBuildingPage } from '@/utils/display';
-import VerdictPill from '@/components/ui/VerdictPill';
+import { listingPhotos, listingTitle, sourceSite, isBuildingPage, seenAgo, suitsLine } from '@/utils/display';
+import MarketBar from '@/components/ui/MarketBar';
+import { ArrowSquareOut, WarningCircle } from '@phosphor-icons/react/dist/ssr';
 import { CARD_COLUMNS, toProperty, queryActive } from '@/utils/listings';
 import Container from '@/components/ui/Container';
 
@@ -74,7 +75,7 @@ export default async function PropertyDetails({ params }: { params: Promise<{ id
                 .neq('property_id', property.property_id);
             if (activeOnly) q = q.eq('is_active', true);
             if (property.property_type) q = q.eq('property_type', property.property_type);
-            return q.order('rent', { ascending: true }).limit(3);
+            return q.order('rent', { ascending: true }).limit(24);
         }),
         supabase.from('reviews').select('review_id, rating, review_text, created_at')
             .eq('property_id', property.property_id).order('created_at', { ascending: false }).limit(20),
@@ -84,13 +85,14 @@ export default async function PropertyDetails({ params }: { params: Promise<{ id
     const stat = areaStats[marketKey(areaId, property.property_type)];
     const verdict = getVerdict(property.rent, stat);
     const verdictText = verdict
-        ? (verdict.label === 'AT MARKET' ? 'at market' : `${verdict.percent}% ${verdict.label.toLowerCase()}`)
+        ? (verdict.label === 'AT MARKET' ? 'usual rent for the area' : `${formatINR(Math.abs(property.rent - verdict.median))} ${verdict.label === 'UNDER MARKET' ? 'below' : 'above'} usual`)
         : undefined;
 
-    const images: string[] = property.image_url
-        ? property.image_url.split(',').map((u: string) => listingPhoto(u)).filter((u: string | null): u is string => !!u)
-        : [];
-    const similar = ((similarData || []) as Record<string, unknown>[]).map(toProperty);
+    const images = listingPhotos(property.image_url);
+    // Cheapest first, but only real alternatives: photos, and not a price that looks mislabelled.
+    const similar = ((similarData || []) as Record<string, unknown>[]).map(toProperty)
+        .filter((p) => listingPhotos(p.image_url).length > 0 && (!stat || p.rent > stat.median * 0.4))
+        .slice(0, 4);
     const isActive = property.is_active !== false;
 
     const jsonLd = {
@@ -116,183 +118,232 @@ export default async function PropertyDetails({ params }: { params: Promise<{ id
         ...(property.size ? { floorSize: { '@type': 'QuantitativeValue', value: property.size, unitCode: 'FTK' } } : {}),
     };
 
-    const facts: [string, string][] = [
-        ['Size', property.size ? `${property.size} sq ft` : 'Not specified'],
-        ['Bathrooms', property.bathrooms ? String(property.bathrooms) : 'Not specified'],
-        ['Deposit', property.deposit ? `${formatINR(property.deposit)}${property.rent ? ` (${(property.deposit / property.rent).toFixed(1)} mo)` : ''}` : 'Not specified'],
-        ['Parking', property.parking === true ? 'Yes' : property.parking === false ? 'No' : 'Not specified'],
-        ['Furnishing', property.furnishing_status || 'Not specified'],
+    const photoAlt = `${property.property_type || 'Flat'} in ${property.area_name}`;
+    const name = property.society || listingTitle(property.address, property.area_name);
+    const heading = name.endsWith(` in ${property.area_name}`)
+        ? `${property.property_type} for rent in ${property.area_name}`
+        : `${property.property_type} for rent, ${name}`;
+    const site = sourceSite(property.source, property.source_url);
+    const onSite = site === 'Listed by owner' ? 'the listing' : site;
+    // Server Component: rendered once per revalidation, not in a render loop.
+    // eslint-disable-next-line react-hooks/purity
+    const now = Date.now();
+    const seen = property.source === 'scraped' ? seenAgo(property.last_seen_at ?? property.scraped_at, now) : null;
+
+    // What it costs, only from what the listing gives.
+    const extra = property.maintenance_included ? 0 : property.maintenance ?? null;
+    const monthly = property.rent + (extra ?? 0);
+    const costs: [string, string][] = [
+        ['Maintenance', property.maintenance_included ? 'Included' : extra ? formatINR(extra) : 'Not given'],
+        ['Deposit', property.deposit
+            ? `${formatINR(property.deposit)} (${Number((property.deposit / property.rent).toFixed(1))} months)`
+            : 'Not given'],
     ];
 
-    const photoAlt = `${property.property_type || 'Flat'} in ${property.area_name}`;
-    const shortTitle = listingTitle(property.address, property.area_name);
-    const site = sourceSite(property.source, property.source_url);
-    const summary = [
-        property.property_type,
-        property.size ? `${property.size} sq ft` : null,
-        property.furnishing_status,
-        `${property.area_name}, Bangalore`,
-    ].filter(Boolean).join(' · ');
+    const free = property.available_from ? Date.parse(property.available_from) : NaN;
+    const yesNo = (v: unknown, yes: string, no: string) => (v === true ? yes : v === false ? no : null);
+    const flat: [string, string | null][] = [
+        ['Size', property.size ? `${property.size.toLocaleString('en-IN')} sq ft` : null],
+        ['Floor', property.floor != null ? `${property.floor === 0 ? 'Ground' : property.floor}${property.total_floors ? ` of ${property.total_floors}` : ''}` : null],
+        ['Furnishing', property.furnishing_status?.replace('-F', '-f') ?? null],
+        ['Bathrooms', property.bathrooms ? String(property.bathrooms) : null],
+        ['Balconies', property.balconies != null ? String(property.balconies) : null],
+        ['Parking', (property.parking_for as string) || yesNo(property.parking, 'Yes', 'No')],
+    ];
+    const letting: [string, string | null][] = [
+        ['Available', Number.isFinite(free) ? (free <= now ? 'Now' : `From ${new Date(free).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' })}`) : null],
+        ['Let to', suitsLine(property.tenants) ?? ((property.preferences as string) || null)],
+        ['Pets', yesNo(property.pets_allowed, 'Allowed', 'Not allowed')],
+        ['Cooking', yesNo(property.nonveg_allowed, 'Non-veg allowed', 'Vegetarian only')],
+        ['Rent negotiable', yesNo(property.negotiable, 'Yes', 'No')],
+    ];
+    const given = (rows: [string, string | null][]) => rows.filter((r): r is [string, string] => !!r[1]);
+    const missing = [...flat, ...letting].filter((r) => !r[1]).map((r) => r[0].toLowerCase());
+
+    const gap = verdict ? Math.abs(property.rent - verdict.median) : 0;
     // Main action: the portal listing for scraped flats, the contact card for owner listings.
     const cta = property.source === 'scraped' && property.source_url
-        ? { href: property.source_url as string, label: isBuildingPage(property.source_url) ? 'See building' : `Open on ${site}`, external: true }
+        ? { href: property.source_url as string, label: isBuildingPage(property.source_url) ? 'See the building' : `Contact on ${site}`, external: true }
         : { href: '#contact', label: 'Contact owner', external: false };
 
     return (
-        <div className="pt-28 pb-32 sm:pt-32 lg:pb-24">
+        <div className="pb-32 pt-14 lg:pb-24">
             <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
 
-            <Container>
-                <nav aria-label="Breadcrumb" className="mb-6">
-                    <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-footnote text-label-2">
-                        <li><Link href="/properties" className="hover:text-label hover:underline underline-offset-2">Flats</Link></li>
-                        <li aria-hidden className="text-label-3">›</li>
-                        <li><Link href={`/properties?area_id=${areaId}`} className="hover:text-label hover:underline underline-offset-2">{property.area_name}</Link></li>
+            <Container className="max-sm:px-0 sm:pt-6">
+                <nav aria-label="Breadcrumb" className="mb-3 max-sm:hidden">
+                    <ol className="flex flex-wrap items-center gap-x-2 text-footnote text-label-2">
+                        <li><Link href="/properties" className="underline-offset-4 hover:underline">Flats</Link></li>
+                        <li aria-hidden>/</li>
+                        <li><Link href={`/properties?area_id=${areaId}`} className="underline-offset-4 hover:underline">{property.area_name}</Link></li>
                     </ol>
                 </nav>
+                <PhotoGallery photos={images} alt={photoAlt} empty={`No photos on ${onSite}`} />
+            </Container>
 
+            <Container className="mt-5 sm:mt-7">
                 {!isActive && (
-                    <p role="status" className="mb-6 rounded-[var(--radius-control)] bg-warn/12 px-4 py-3 text-callout text-warn">
-                        This listing hasn&apos;t been seen on its source for over two weeks, so it&apos;s probably rented out.
+                    <p role="status" className="mb-6 flex items-start gap-3 rounded-[var(--radius-control)] bg-warn/12 px-4 py-3 text-callout font-semibold">
+                        <WarningCircle size={22} aria-hidden className="shrink-0 text-warn" />
+                        <span>This flat is no longer on {onSite}, so it has probably been let. <Link href={`/properties?area_id=${areaId}${property.property_type ? `&property_type=${property.property_type}` : ''}`} className="link">See similar flats</Link></span>
                     </p>
                 )}
 
-                <header className="flex flex-wrap items-start justify-between gap-4">
-                    <div className="min-w-0">
-                        <span className="chip">{site === 'Listed by owner' ? site : `On ${site}`}</span>
-                        <h1 className="mt-3 text-title-1 text-balance break-words">{shortTitle}</h1>
-                        <p className="mt-2 text-callout text-label-2">{summary}</p>
-                        <div className="mt-4 flex flex-wrap items-center gap-3">
-                            <p className="text-title-2 num">
-                                {formatINR(property.rent)}<span className="text-callout font-normal text-label-2">/mo</span>
-                            </p>
-                            {verdict && <VerdictPill verdict={verdict} />}
+                <div className="grid gap-x-14 gap-y-8 lg:grid-cols-[minmax(0,1fr)_22.5rem] lg:grid-rows-[auto_1fr]">
+                    <header className="min-w-0">
+                        <h1 className="text-title-1 text-balance break-words">{heading}</h1>
+                        <p className="mt-2 text-lead text-label-2">
+                            {property.area_name}, Bangalore
+                        </p>
+                        <div className="mt-4 flex flex-wrap items-center gap-2">
+                            <ShareListing
+                                propertyId={property.property_id}
+                                address={name}
+                                areaName={property.area_name}
+                                propertyType={property.property_type}
+                                rent={property.rent}
+                                verdictText={verdictText}
+                            />
+                            <InteractiveMediaLinks google_maps_link={(property.google_maps_link as string) || null} />
                         </div>
-                        {verdict && verdict.percent >= 75 && (
-                            <p className="mt-2 max-w-xl text-footnote text-label-2">
-                                This price is far from similar {property.property_type} flats in {property.area_name}
-                                {' '}(typical <span className="num">{formatINR(verdict.median)}</span>). The listing may have the wrong size, or be a room
-                                rather than a whole flat. Check the details on {site === 'Listed by owner' ? 'the listing' : site}.
-                            </p>
-                        )}
-                    </div>
-                    <ShareListing
-                        propertyId={property.property_id}
-                        address={property.address}
-                        areaName={property.area_name}
-                        propertyType={property.property_type}
-                        rent={property.rent}
-                        verdictText={verdictText}
-                    />
-                </header>
+                    </header>
 
-                <div className="mt-8">
-                    {images.length > 0 ? (
-                        <PhotoGallery photos={images} alt={photoAlt} />
-                    ) : property.image_data ? (
-                        <div className="aspect-[4/3] w-full overflow-hidden rounded-[var(--radius-panel)] bg-fill sm:aspect-[16/9]">
-                            <img src={`data:image/jpeg;base64,${property.image_data}`} alt={photoAlt} className="h-full w-full object-cover" />
-                        </div>
-                    ) : (
-                        <div className="flex aspect-[16/9] w-full items-center justify-center rounded-[var(--radius-panel)] bg-surface-2 text-footnote text-label-3 sm:aspect-[3/1]">
-                            No photos for this listing
-                        </div>
-                    )}
-                </div>
-
-                <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
-                    <div className="flex min-w-0 flex-col gap-10">
-                        <section aria-labelledby="facts-heading">
-                            <h2 id="facts-heading" className="text-title-3 mb-4">Details</h2>
-                            <dl className="card grid grid-cols-2 gap-x-6 gap-y-5 p-5 sm:grid-cols-3 sm:p-6">
-                                {facts.map(([k, v]) => (
-                                    <div key={k} className="min-w-0">
-                                        <dt className="text-footnote text-label-2">{k}</dt>
-                                        <dd className={`mt-0.5 text-headline num ${v === 'Not specified' ? 'font-normal text-label-3' : ''}`}>{v}</dd>
+                    <aside id="contact" aria-label="Rent and contact" className="scroll-mt-20 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+                        <div className="card p-5 sm:p-6 lg:sticky lg:top-20">
+                            <p>
+                                <span className="price text-[2.25rem] leading-none">{formatINR(property.rent)}</span>
+                                <span className="text-callout text-label-2"> a month</span>
+                            </p>
+                            {verdict && (
+                                <p className={`mt-1.5 text-headline num ${verdict.label === 'UNDER MARKET' ? 'text-good' : verdict.label === 'OVER MARKET' ? 'text-bad' : ''}`}>
+                                    {verdict.label === 'AT MARKET' ? 'Usual rent for this area' : `${formatINR(gap)} ${verdict.label === 'UNDER MARKET' ? 'below' : 'above'} usual`}
+                                </p>
+                            )}
+                            <dl className="mt-5 space-y-2 border-t border-separator pt-4 text-callout">
+                                {costs.map(([k, v]) => (
+                                    <div key={k} className="flex justify-between gap-4">
+                                        <dt className="text-label-2">{k}</dt>
+                                        <dd className={`text-right num ${v === 'Not given' ? 'text-label-2' : 'font-semibold'}`}>{v}</dd>
                                     </div>
                                 ))}
+                                {property.deposit ? (
+                                    <div className="flex justify-between gap-4 border-t border-separator pt-3">
+                                        <dt className="font-semibold">To move in<span className="block text-footnote font-normal text-label-2">Deposit and first month</span></dt>
+                                        <dd className="price text-right text-[1.1875rem]">{formatINR(property.deposit + monthly)}</dd>
+                                    </div>
+                                ) : null}
                             </dl>
+                            <div className="mt-5">
+                                <ApplicationCard
+                                    property_id={property.property_id}
+                                    landlord_id={(property.landlord_id as string) || null}
+                                    landlord_phone={(property.landlord_phone as string) || null}
+                                    source={property.source}
+                                    source_url={property.source_url}
+                                />
+                            </div>
+                            {seen && isActive && <p className="mt-2 text-footnote text-label-2">{seen} on {site}.</p>}
+                        </div>
+                        {property.source !== 'scraped' && <div className="mt-5"><TourScheduler propertyId={property.property_id} landlordId={(property.landlord_id as string) || null} address={property.address} /></div>}
+                    </aside>
+
+                    <div className="flex min-w-0 flex-col gap-10 sm:gap-12">
+                        <section aria-labelledby="fair-heading">
+                            <h2 id="fair-heading" className="text-title-2">Is this rent fair?</h2>
+                            {verdict ? (
+                                <>
+                                    <p className="mt-2 max-w-2xl text-label-2">
+                                        Similar {property.property_type} flats in {property.area_name} usually ask <strong className="font-semibold text-label num">{formatINR(verdict.median)}</strong>.
+                                        {' '}This one asks <strong className="font-semibold text-label num">{formatINR(property.rent)}</strong>.
+                                        {' '}Compared with {verdict.count} flats to let now.
+                                    </p>
+                                    <MarketBar className="mt-5 max-w-2xl" median={verdict.median} p25={stat?.p25 ?? null} p75={stat?.p75 ?? null} rent={property.rent} count={verdict.count} />
+                                    {verdict.percent >= 75 && (
+                                        <p className="mt-4 max-w-2xl rounded-[var(--radius-control)] bg-warn/12 px-4 py-3 text-callout">
+                                            That is far from similar flats. The listing may have the wrong size, or be one room rather than a whole flat. Check it on {onSite}.
+                                        </p>
+                                    )}
+                                </>
+                            ) : (
+                                <p className="mt-2 max-w-2xl text-label-2">
+                                    There are fewer than three similar flats to let in {property.area_name} now, so there is nothing fair to compare it with.
+                                </p>
+                            )}
                         </section>
 
-                        {property.description && (
-                            <section aria-labelledby="about-heading">
-                                <h2 id="about-heading" className="text-title-3 mb-3">About this flat</h2>
-                                <p className="max-w-2xl whitespace-pre-line text-label-2">{property.description}</p>
-                            </section>
-                        )}
-
-                        {Boolean(property.preferences) && (
-                            <section aria-labelledby="prefs-heading">
-                                <h2 id="prefs-heading" className="text-title-3 mb-3">Who the owner prefers</h2>
-                                <p className="chip text-footnote">{String(property.preferences)}</p>
-                            </section>
-                        )}
+                        <section aria-labelledby="flat-heading">
+                            <h2 id="flat-heading" className="text-title-2">The flat</h2>
+                            {[flat, letting].map((rows, i) => given(rows).length > 0 && (
+                                <dl key={i} className={`grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3 ${i === 0 ? 'mt-4' : 'mt-6 border-t border-separator pt-6'}`}>
+                                    {given(rows).map(([k, v]) => (
+                                        <div key={k} className="min-w-0">
+                                            <dt className="text-footnote text-label-2">{k}</dt>
+                                            <dd className="text-headline num">{v}</dd>
+                                        </div>
+                                    ))}
+                                </dl>
+                            ))}
+                            {missing.length > 0 && missing.length < 11 && (
+                                <p className="mt-5 text-footnote text-label-2">Not given on {onSite}: {missing.join(', ')}.</p>
+                            )}
+                        </section>
 
                         {property.amenities && property.amenities.length > 0 && (
                             <section aria-labelledby="amenities-heading">
-                                <h2 id="amenities-heading" className="text-title-3 mb-3">Amenities</h2>
-                                <ul className="flex flex-wrap gap-2">
-                                    {property.amenities.map((a: string) => (
-                                        <li key={a} className="chip px-3 py-1 text-footnote font-normal">{a}</li>
-                                    ))}
+                                <h2 id="amenities-heading" className="text-title-2">In the building</h2>
+                                <ul className="mt-4 flex flex-wrap gap-2">
+                                    {property.amenities.map((a: string) => <li key={a} className="chip px-3 py-1.5 text-callout font-normal">{a}</li>)}
                                 </ul>
                             </section>
                         )}
 
-                        <InteractiveMediaLinks google_maps_link={(property.google_maps_link as string) || null} />
+                        {property.source !== 'scraped' && property.description && (
+                            <section aria-labelledby="about-heading">
+                                <h2 id="about-heading" className="text-title-2">From the owner</h2>
+                                <p className="mt-3 max-w-2xl whitespace-pre-line text-label-2">{property.description}</p>
+                            </section>
+                        )}
+
+                        <div className="grid items-start gap-5 [grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr))]">
+                            <AffordabilityCalculator monthlyRent={monthly} />
+                            <CommuteAnalyzer propertyArea={property.area_name} latitude={property.latitude} longitude={property.longitude} />
+                        </div>
                         <ReportListing propertyId={property.property_id} />
                     </div>
-
-                    <aside id="contact" className="flex w-full scroll-mt-24 flex-col gap-5" aria-label="Rent and contact">
-                        <ApplicationCard
-                            property_id={property.property_id}
-                            landlord_id={(property.landlord_id as string) || null}
-                            rent={property.rent}
-                            landlord_phone={(property.landlord_phone as string) || null}
-                            verdict={verdict}
-                            p25={stat?.p25}
-                            p75={stat?.p75}
-                            source={property.source}
-                            source_url={property.source_url}
-                        />
-                        {property.source !== 'scraped' && <TourScheduler propertyId={property.property_id} landlordId={(property.landlord_id as string) || null} address={property.address} />}
-                        <CommuteAnalyzer propertyArea={property.area_name} latitude={property.latitude} longitude={property.longitude} />
-                        <AffordabilityCalculator monthlyRent={property.rent} />
-                    </aside>
-                </div>
-
-                <div className="mt-16 flex flex-col gap-5">
-                    <NeighborhoodProfile areaId={areaId} areaName={property.area_name} stats={areaStats} paid={(paidData || []) as { property_type: string; median: number; count: number }[]} />
-                    <PropertyReviews propertyId={property.property_id} initialReviews={(reviewData || []) as Review[]} />
                 </div>
 
                 {similar.length > 0 && (
                     <section className="mt-16 sm:mt-20" aria-labelledby="similar-heading">
-                        <h2 id="similar-heading" className="text-title-2 text-balance mb-6">
-                            More {property.property_type} flats in {property.area_name}, lowest rent first
-                        </h2>
-                        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                        <h2 id="similar-heading" className="text-title-1 text-balance">Other {property.property_type} flats in {property.area_name}</h2>
+                        <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
                             {similar.map(p => <PropertyCard key={p.property_id} property={p} marketStat={stat} />)}
                         </div>
                     </section>
                 )}
+
+                <div className="mt-16 flex flex-col gap-5">
+                    <NeighborhoodProfile areaId={areaId} areaName={property.area_name} stats={areaStats} paid={(paidData || []) as { property_type: string; median: number; count: number }[]} />
+                    {(property.source !== 'scraped' || (reviewData?.length ?? 0) > 0) && (
+                        <PropertyReviews propertyId={property.property_id} initialReviews={(reviewData || []) as Review[]} />
+                    )}
+                </div>
             </Container>
 
             {/* Phones: price and the main action stay in reach. */}
-            <div className="material fixed inset-x-0 bottom-0 z-40 border-t border-separator pb-[env(safe-area-inset-bottom)] lg:hidden">
-                <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3">
+            <div className="fixed inset-x-0 bottom-0 z-40 border-t border-separator bg-surface-3 pb-[env(safe-area-inset-bottom)] lg:hidden">
+                <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-2.5 sm:px-6">
                     <div className="min-w-0">
-                        <p className="text-headline num">{formatINR(property.rent)}<span className="text-footnote font-normal text-label-2">/mo</span></p>
-                        <p className="truncate text-caption text-label-2">
-                            {verdict ? (verdict.label === 'AT MARKET' ? 'At market' : `${verdict.percent}% ${verdict.label === 'UNDER MARKET' ? 'under' : 'over'} market`) : property.area_name}
+                        <p className="price text-[1.25rem] leading-tight">{formatINR(property.rent)}</p>
+                        <p className="truncate text-caption text-label-2 num">
+                            {property.maintenance_included ? 'with maintenance' : extra ? `+ ${formatINR(extra)} maintenance` : 'a month'}
                         </p>
                     </div>
                     {cta.external ? (
-                        <a href={cta.href} target="_blank" rel="noopener noreferrer nofollow" className="btn btn-primary btn-sm shrink-0 px-5">
-                            {cta.label}<span className="sr-only"> (opens in a new tab)</span>
+                        <a href={cta.href} target="_blank" rel="noopener noreferrer nofollow" className="btn btn-primary shrink-0">
+                            {cta.label} <ArrowSquareOut size={18} aria-hidden /><span className="sr-only"> (opens in a new tab)</span>
                         </a>
                     ) : (
-                        <a href={cta.href} className="btn btn-primary btn-sm shrink-0 px-5">{cta.label}</a>
+                        <a href={cta.href} className="btn btn-primary shrink-0">{cta.label}</a>
                     )}
                 </div>
             </div>
