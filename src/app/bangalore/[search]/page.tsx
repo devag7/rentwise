@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -24,9 +25,10 @@ const find = async (params: Params) => {
     return CITY_SEARCHES.find((s) => s.slug === search);
 };
 
-const flatsFor = (s: CitySearch) => searchFlats({
+/** Once for the title and the page together. */
+const flatsFor = cache((s: CitySearch) => searchFlats({
     ...parseFilters(() => null), sizes: s.size ? [s.size] : [], max: s.max ?? null, furnishing: s.furnishing ?? '',
-});
+}));
 
 function moreHref(s: CitySearch): string {
     const q = new URLSearchParams();
