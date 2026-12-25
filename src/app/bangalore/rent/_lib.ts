@@ -2,7 +2,6 @@ import { cache } from 'react';
 import { createPublicClient } from '@/utils/supabase/public';
 import { getMarketStats, marketKey, areaSlug, BHK_TYPES, MIN_COMPS, formatINR, type MarketStat } from '@/utils/market';
 import { queryActive, getAreas } from '@/utils/listings';
-import { cachedUnlessEmpty } from '@/utils/cachedReads';
 import { parseFilters } from '@/utils/flatFilters';
 import { searchFlats, type SearchResult } from '@/utils/flats';
 
@@ -179,7 +178,7 @@ async function readCityStats(): Promise<Partial<Record<Bhk, CityStat>>> {
     return out;
 }
 
-export const getCityStats = cachedUnlessEmpty('city-stats', readCityStats, {});
+export const getCityStats = cache(readCityStats);
 
 /** "December 2026" for the current IST month. */
 export function monthYearIST(): string {
