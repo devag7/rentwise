@@ -1,9 +1,10 @@
 'use client'
 
 import { useState } from 'react';
-import { createClient } from '@/utils/supabase/client';
+import { getClient } from '@/utils/supabase/lazy';
 import toast from 'react-hot-toast';
 import { track } from '@/utils/analytics';
+import { SIZES } from '@/utils/flatFilters';
 
 interface Area {
     area_id: number;
@@ -23,7 +24,6 @@ export default function WatchArea({
     /** The search being viewed, so the alert matches it without retyping. */
     initial?: { areaId?: string; maxRent?: string; bhk?: string };
 }) {
-    const supabase = createClient();
     const [email, setEmail] = useState('');
     const [areaId, setAreaId] = useState(initial?.areaId ?? '');
     const [maxRent, setMaxRent] = useState(initial?.maxRent ?? '');
@@ -38,7 +38,7 @@ export default function WatchArea({
         if (!email || !areaId) return;
         setSubmitting(true);
 
-        const { error } = await supabase.from('area_watches').insert({
+        const { error } = await (await getClient()).from('area_watches').insert({
             email: email.trim().toLowerCase(),
             area_id: parseInt(areaId),
             max_rent: maxRent ? parseInt(maxRent) : null,
@@ -122,7 +122,7 @@ export default function WatchArea({
                     />
                 </div>
                 <div>
-                    <label htmlFor="wa-bhk" className="field-label">BHK (optional)</label>
+                    <label htmlFor="wa-bhk" className="field-label">Size (optional)</label>
                     <select
                         id="wa-bhk"
                         value={bhk}
@@ -130,10 +130,7 @@ export default function WatchArea({
                         className="field"
                     >
                         <option value="">Any</option>
-                        <option value="1BHK">1BHK</option>
-                        <option value="2BHK">2BHK</option>
-                        <option value="3BHK">3BHK</option>
-                        <option value="4BHK">4BHK</option>
+                        {SIZES.map(s => <option key={s} value={s}>{s}</option>)}
                     </select>
                 </div>
                 <button

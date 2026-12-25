@@ -3,8 +3,9 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState, useEffect } from 'react';
-import { List, X } from '@phosphor-icons/react';
-import { createClient } from '@/utils/supabase/client';
+import { Heart, List, X } from '@phosphor-icons/react';
+import { getClient } from '@/utils/supabase/lazy';
+import { savedHref, useSavedFlats } from '@/utils/savedFlats';
 import { useAppContext } from '@/components/providers/AppContext';
 
 const LINKS = [
@@ -19,6 +20,7 @@ export default function Navbar() {
     const pathname = usePathname();
     const { user, role, isLoading } = useAppContext();
     const [isOpen, setIsOpen] = useState(false);
+    const saved = useSavedFlats();
 
     // Close the menu on navigation and on Escape.
     const [lastPath, setLastPath] = useState(pathname);
@@ -34,7 +36,7 @@ export default function Navbar() {
     }, [isOpen]);
 
     const handleLogout = async () => {
-        await createClient().auth.signOut();
+        await (await getClient()).auth.signOut();
         router.push('/');
     };
 
@@ -42,6 +44,13 @@ export default function Navbar() {
     const linkCls = (href: string) =>
         `px-2.5 py-1.5 text-callout underline-offset-[0.4em] decoration-accent decoration-[3px] ${isActive(href) ? 'font-semibold underline' : 'hover:underline'}`;
     const mobileCls = (href: string) => `flex min-h-12 items-center text-title-3 decoration-accent decoration-4 underline-offset-4 ${isActive(href) ? 'underline' : ''}`;
+
+    // Shown once there is something to come back to.
+    const savedLink = saved.length > 0 && !(user && role === 'tenant') && (
+        <Link href={savedHref(saved)} prefetch={false} aria-label={`Saved flats: ${saved.length}`} className="flex h-11 min-w-11 items-center justify-center gap-1 rounded-[var(--radius-control)] px-1.5 text-callout font-semibold num hover:bg-fill">
+            <Heart size={22} weight="fill" aria-hidden />{saved.length}
+        </Link>
+    );
 
     const accountLinks = (mobile: boolean) => {
         const cls = mobile ? mobileCls : linkCls;
@@ -68,11 +77,13 @@ export default function Navbar() {
                         <Link key={l.href} href={l.href} className={linkCls(l.href)} aria-current={isActive(l.href) ? 'page' : undefined}>{l.label}</Link>
                     ))}
                     {accountLinks(false)}
+                    {savedLink}
                     <Link href="/check" className="btn btn-secondary btn-sm ml-2">Check a rent</Link>
                 </div>
 
                 <div className="flex items-center gap-1 md:hidden">
-                    <Link href="/check" className="btn btn-secondary btn-sm">Check a rent</Link>
+                    {savedLink}
+                    <Link href="/check" className={`btn btn-secondary btn-sm ${savedLink ? 'max-[359px]:hidden' : ''}`}>Check a rent</Link>
                     <button
                         onClick={() => setIsOpen(o => !o)}
                         className="-mr-2 flex h-11 w-11 items-center justify-center rounded-[var(--radius-control)]"
@@ -91,6 +102,7 @@ export default function Navbar() {
                         {LINKS.map(l => (
                             <Link key={l.href} href={l.href} className={mobileCls(l.href)} aria-current={isActive(l.href) ? 'page' : undefined}>{l.label}</Link>
                         ))}
+                        <Link href="/check" className={mobileCls('/check')}>Check a rent</Link>
                         {accountLinks(true)}
                     </div>
                 </div>

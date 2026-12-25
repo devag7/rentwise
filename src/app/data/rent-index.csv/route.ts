@@ -1,4 +1,4 @@
-import { createPublicClient } from '@/utils/supabase/public';
+import { createPublicClient, isMissingRelation, stopOnError } from '@/utils/supabase/public';
 import { toCsv, csvResponse, getAreaNames, todayIST } from '../_csv';
 
 export const revalidate = 3600;
@@ -19,7 +19,8 @@ export async function GET() {
         getAreaNames(supabase),
     ]);
 
-    // View missing (phase 15 not applied) or DB unreachable: headers only, never invented rows.
+    if (!isMissingRelation(error)) stopOnError(error);
+    // View missing (phase 15 not applied): headers only, never invented rows.
     if (error || !data) return csvResponse(toCsv(HEADER, []), FILENAME);
 
     const asOf = todayIST();

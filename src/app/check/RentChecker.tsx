@@ -3,7 +3,7 @@
 import { useEffect, useState, FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { createClient } from '@/utils/supabase/client';
+import { getClient } from '@/utils/supabase/lazy';
 import { track } from '@/utils/analytics';
 import { formatINR, type Verdict } from '@/utils/market';
 import VerdictPill from '@/components/ui/VerdictPill';
@@ -21,7 +21,7 @@ interface CheckResult {
 async function runCheck(text: string): Promise<CheckResult> {
     // Primary: Supabase Edge Function. Fallback: same logic as a Next.js route.
     try {
-        const { data, error } = await createClient().functions.invoke('check-rent', { body: { text } });
+        const { data, error } = await (await getClient()).functions.invoke('check-rent', { body: { text } });
         if (!error && data && 'parsed' in data) return data as CheckResult;
     } catch { /* fall through */ }
     const res = await fetch('/api/check-rent', {
