@@ -1,4 +1,6 @@
+import { connection } from 'next/server';
 import { createClient as createSupabaseClient, type SupabaseClient } from '@supabase/supabase-js';
+import { keptFetch } from './keptFetch';
 
 /**
  * Cookie-less client for public, cacheable reads (listings, index, area pages).
@@ -6,19 +8,6 @@ import { createClient as createSupabaseClient, type SupabaseClient } from '@supa
  * server client which forces every request to render dynamically.
  */
 let client: SupabaseClient | null = null;
-
-/**
- * One try, five seconds. supabase-js repeats a read that times out three more
- * times, so when the database is slow every visit asks it four times over and it
- * never catches up (25 Dec 2026). It doesn't repeat a 504.
- */
-export async function fetchOnce(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-    try {
-        return await fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(5000) });
-    } catch {
-        return Response.json({ code: 'TIMEOUT', message: 'The database did not answer' }, { status: 504 });
-    }
-}
 
 export function hasSupabaseEnv(): boolean {
     return !!(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
@@ -33,9 +22,15 @@ export function isMissingRelation(error: unknown): boolean {
 /**
  * Stops a page whose data didn't arrive. The saved copy of the page stays up, and
  * nobody sees "not found" or an empty site because the database was busy.
+ *
+ * During a build there is no saved copy, and failing would mean a release can't be
+ * undone while the database is down. `connection()` leaves the page out of the
+ * build instead, to be made when someone visits.
  */
 export function stopOnError(error: unknown): void {
-    if (error && hasSupabaseEnv()) throw new Error(`Database read failed: ${(error as { message?: string }).message ?? error}`);
+    if (!error || !hasSupabaseEnv()) return;
+    if (process.env.NEXT_PHASE === 'phase-production-build') void connection();
+    throw new Error(`Database read failed: ${(error as { message?: string }).message ?? error}`);
 }
 
 export function createPublicClient(): SupabaseClient {
@@ -46,7 +41,7 @@ export function createPublicClient(): SupabaseClient {
         {
             auth: { persistSession: false, autoRefreshToken: false },
             global: {
-                fetch: fetchOnce,
+                fetch: (input, init) => keptFetch(input, init),
             },
         }
     );

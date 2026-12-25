@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { stopOnError } from '@/utils/supabase/public';
+import { isMissingRelation, stopOnError } from '@/utils/supabase/public';
 import type { Property } from '@/components/PropertyCard';
 import { fetchAllRows } from '@/utils/market';
 
@@ -47,6 +47,7 @@ export interface ListedArea { area_id: number; name: string; flats: number }
 export async function getListedAreas(supabase: SupabaseClient): Promise<ListedArea[]> {
     const { data, error } = await supabase.from('listed_areas').select('area_id, name, flats').order('name');
     if (!error && data) return data as ListedArea[];
+    if (!isMissingRelation(error)) stopOnError(error);
 
     // Before phase 22: count the rows, page by page (the API stops at 1,000).
     const [areas, rows] = await Promise.all([
