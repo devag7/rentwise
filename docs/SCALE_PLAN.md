@@ -11,7 +11,7 @@ _Companion: STRATEGY.md (positioning/metrics), brand/ (identity)._
 - Comps-based fair-rent verdicts on cards + detail pages
 - WhatsApp share with verdict text
 - SEO: sitemap, robots, per-listing metadata, RealEstateListing JSON-LD, Organization/WebSite JSON-LD
-- LLM-SEO: /llms.txt for AI crawlers
+- AI answers: /llms.txt, written on each refresh with the day's usual rent by size and area
 
 ## Phase 1 — Launchable (BLOCKED ON OWNER, ~1 day of owner time)
 

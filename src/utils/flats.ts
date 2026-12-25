@@ -1,6 +1,5 @@
-import { unstable_cache } from 'next/cache';
 import type { Property } from '@/components/PropertyCard';
-import { createPublicClient, hasSupabaseEnv, isMissingRelation } from '@/utils/supabase/public';
+import { createPublicClient, hasSupabaseEnv, isMissingRelation, stopOnError } from '@/utils/supabase/public';
 import { CARD_COLUMNS, queryActive, toProperty } from '@/utils/listings';
 import { getVerdict, marketKey } from '@/utils/market';
 import { getCachedMarketStats } from '@/utils/cachedReads';
@@ -15,7 +14,6 @@ import type { FlatFilters } from '@/utils/flatFilters';
  */
 export const PAGE_SIZE = 24;
 const MAX_PAGES = 10;
-const REVALIDATE = 1800;
 /** A card shows a few photos; the flat's page has them all. */
 const CARD_PHOTOS = 6;
 
@@ -31,6 +29,9 @@ const SUITS: Record<string, string[]> = {
     men: ['Bachelors', 'Bachelors (men)'],
     women: ['Bachelors', 'Bachelors (women)'],
 };
+
+/** To the hour, so the same search asks the same question and its kept answer is found. */
+const daysAgo = (days: number) => `${new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 13)}:00:00Z`;
 
 export interface SearchResult { flats: Property[]; total: number }
 
@@ -52,7 +53,7 @@ async function search(f: FlatFilters, limit: number): Promise<SearchResult> {
     if (f.source) q = q.eq('source', f.source);
     if (f.suits) q = q.overlaps('tenants', SUITS[f.suits]);
     if (f.ready) q = q.lte('available_from', new Date().toISOString().slice(0, 10));
-    if (f.days) q = q.gte('listed_at', new Date(Date.now() - f.days * 86_400_000).toISOString());
+    if (f.days) q = q.gte('listed_at', daysAgo(f.days));
     // Same bands as the verdict on the card; past 75% off, the listing is probably mislabelled.
     if (f.verdict === 'under') q = q.lt('vs_median', -5).gt('vs_median', -75);
     if (f.verdict === 'at') q = q.gte('vs_median', -5).lte('vs_median', 5);
@@ -66,7 +67,7 @@ async function search(f: FlatFilters, limit: number): Promise<SearchResult> {
 
     const { data, count, error } = await q.limit(limit);
     if (isMissingRelation(error)) return searchRows(f, limit);
-    if (error) throw new Error(`Flat search failed: ${error.message}`);
+    stopOnError(error);
     const flats = ((data ?? []) as unknown as Property[]).map(trimPhotos);
     return { flats, total: count ?? flats.length };
 }
@@ -87,7 +88,7 @@ async function searchRows(f: FlatFilters, limit: number): Promise<SearchResult> 
             if (f.furnishing) q = q.eq('furnishing_status', f.furnishing);
             if (f.parking) q = q.eq('parking', true);
             if (f.source) q = q.eq('source', f.source);
-            if (f.days) q = q.gte('created_at', new Date(Date.now() - f.days * 86_400_000).toISOString());
+            if (f.days) q = q.gte('created_at', daysAgo(f.days));
             if (f.sort === 'price_asc') q = q.order('rent');
             else if (f.sort === 'price_desc') q = q.order('rent', { ascending: false });
             else if (f.sort === 'size_desc') q = q.order('size', { ascending: false, nullsFirst: false });
@@ -111,14 +112,31 @@ async function searchRows(f: FlatFilters, limit: number): Promise<SearchResult> 
     return { flats: rows.slice(0, limit).map((r) => trimPhotos(r.p)), total: rows.length };
 }
 
-const cachedSearch = unstable_cache(search, ['flat-search'], { revalidate: REVALIDATE, tags: ['listings'] });
+async function byIds(ids: number[]): Promise<Property[]> {
+    const supabase = createPublicClient();
+    const res = await supabase.from('live_flats').select(FLAT_COLUMNS).in('property_id', ids);
+    if (!res.error) return ((res.data ?? []) as unknown as Property[]).map(trimPhotos);
+    if (!isMissingRelation(res.error)) stopOnError(res.error);
+    const { data } = await queryActive((activeOnly) => {
+        const q = supabase.from('properties').select(CARD_COLUMNS).in('property_id', ids);
+        return activeOnly ? q.eq('is_active', true) : q;
+    });
+    return ((data ?? []) as Record<string, unknown>[]).map(toProperty).map(trimPhotos);
+}
+
+/** These flats, in this order, leaving out any no longer to let. */
+export async function flatsByIds(ids: number[]): Promise<Property[]> {
+    if (!hasSupabaseEnv()) return [];
+    const found = new Map((await byIds([...ids].sort((a, b) => a - b))).map((f) => [f.property_id, f]));
+    return ids.flatMap((id) => found.get(id) ?? []);
+}
 
 /**
  * Everything up to and including `page`, so "Show more" keeps what's on screen.
- * A failed read throws: it isn't cached, and a page that was good stays up.
+ * A failed read throws, so a page that was good stays up.
  */
 export async function searchFlats(f: FlatFilters): Promise<SearchResult> {
     if (!hasSupabaseEnv()) return { flats: [], total: 0 }; // CI builds have no database
     const { page, ...rest } = f;
-    return cachedSearch({ ...rest, page: 1 }, Math.min(page, MAX_PAGES) * PAGE_SIZE);
+    return search({ ...rest, page: 1 }, Math.min(page, MAX_PAGES) * PAGE_SIZE);
 }

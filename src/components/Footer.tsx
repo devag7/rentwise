@@ -1,6 +1,11 @@
 import Link from 'next/link';
+import { CITY_SEARCHES } from '@/utils/citySearches';
 
 const GROUPS = [
+    {
+        title: 'Flats in Bangalore',
+        links: CITY_SEARCHES.map(s => ({ href: `/bangalore/${s.slug}`, label: s.label })),
+    },
     {
         title: 'Renting',
         links: [
@@ -20,7 +25,7 @@ const GROUPS = [
     {
         title: 'Owners',
         links: [
-            { href: '/register/landlord', label: 'List your flat' },
+            { href: '/list-your-flat', label: 'List your flat' },
             { href: '/login/landlord', label: 'Owner sign in' },
             { href: 'mailto:rentwise@devshipit.com', label: 'Contact' },
         ],
@@ -41,7 +46,7 @@ export default function Footer() {
                         <a href="https://devshipit.com" className="link">Dev Agarwalla at DevShipIt</a>
                     </p>
                 </div>
-                <div className="grid grid-cols-2 gap-8 sm:grid-cols-3">
+                <div className="grid grid-cols-2 gap-8 sm:grid-cols-4">
                     {GROUPS.map(g => (
                         <nav key={g.title} aria-label={g.title}>
                             <h2 className="mb-2 font-semibold text-label">{g.title}</h2>

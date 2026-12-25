@@ -1,7 +1,8 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import { createClient } from '@/utils/supabase/client';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
+import { getClient, mayHaveSession } from '@/utils/supabase/lazy';
 import type { User, Session } from '@supabase/supabase-js';
 
 interface AppContextType {
@@ -19,48 +20,41 @@ const AppContext = createContext<AppContextType>({
 });
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
-    const [user, setUser] = useState<User | null>(null);
     const [session, setSession] = useState<Session | null>(null);
-    const [role, setRole] = useState<'tenant' | 'landlord' | null>(null);
     const [isLoading, setIsLoading] = useState(true);
-    const supabase = createClient();
+    const pathname = usePathname();
+    const stop = useRef<(() => void) | null>(null);
+    const starting = useRef(false);
 
+    // Signed-out visitors never download the auth client. Signing in ends in a
+    // move to another page, so looking again on each page is enough to notice it.
     useEffect(() => {
-        const initializeAuth = async () => {
-            const { data: { session }, error } = await supabase.auth.getSession();
-            if (!error && session) {
-                setSession(session);
-                setUser(session.user);
-                setRole(session.user.user_metadata?.role || null);
-            }
-            setIsLoading(false);
+        if (starting.current) return;
+        const start = async () => {
+            if (mayHaveSession()) {
+                starting.current = true;
+                const { data } = (await getClient()).auth.onAuthStateChange((_event, next) => {
+                    setSession(next);
+                    setIsLoading(false);
+                });
+                stop.current = () => data.subscription.unsubscribe();
+            } else setIsLoading(false);
         };
+        start().catch(() => { starting.current = false; setIsLoading(false); });
+    }, [pathname]);
 
-        initializeAuth();
+    useEffect(() => () => {
+        stop.current?.();
+        stop.current = null;
+        starting.current = false;
+    }, []);
 
-        const { data: authListener } = supabase.auth.onAuthStateChange(async (event, session) => {
-            setSession(session);
-            setUser(session?.user || null);
-            setRole(session?.user?.user_metadata?.role || null);
-            setIsLoading(false);
-        });
-
-        return () => {
-            authListener.subscription.unsubscribe();
-        };
-    }, [supabase.auth]);
-
+    const user = session?.user ?? null;
     return (
-        <AppContext.Provider value={{ user, session, role, isLoading }}>
+        <AppContext.Provider value={{ user, session, role: user?.user_metadata?.role ?? null, isLoading }}>
             {children}
         </AppContext.Provider>
     );
 }
 
-export const useAppContext = () => {
-    const context = useContext(AppContext);
-    if (context === undefined) {
-        throw new Error('useAppContext must be used within an AppProvider');
-    }
-    return context;
-};
+export const useAppContext = () => useContext(AppContext);

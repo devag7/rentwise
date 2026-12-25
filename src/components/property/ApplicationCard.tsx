@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { createClient } from '@/utils/supabase/client';
+import { getClient } from '@/utils/supabase/lazy';
 import toast from 'react-hot-toast';
 import { useAppContext } from '@/components/providers/AppContext';
 import { track } from '@/utils/analytics';
@@ -52,10 +52,10 @@ export default function ApplicationCard({ property_id, landlord_id, landlord_pho
             toast.error('Log in as a tenant to apply.');
             return;
         }
-        const supabase = createClient();
         setIsApplying(true);
         const t = toast.loading('Sending application…');
         try {
+            const supabase = await getClient();
             let kyc_document_url: string | null = null;
             if (kycFile) {
                 // Private bucket: store the object path; landlords open it via a signed URL.
