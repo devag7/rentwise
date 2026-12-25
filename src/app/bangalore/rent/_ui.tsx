@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import PropertyCard, { type Property } from '@/components/PropertyCard';
 
 /** JSON-LD script; escapes `<` so DB-sourced strings can't break out of the tag. */
 export function JsonLd({ data }: { data: unknown }) {
@@ -106,6 +107,37 @@ export function CheckCta() {
                 <p className="mt-1 text-callout text-label-2">Paste a listing link or type “2BHK HSR 42k”. Real comparables, no estimates.</p>
             </div>
             <Link href="/check" className="btn btn-primary shrink-0">Check a rent</Link>
+        </section>
+    );
+}
+
+/** The flats a page is about, before any numbers: they are what most people came for. */
+export function FlatGrid({ flats, total, moreHref, none, className }: {
+    flats: Property[];
+    total: number;
+    moreHref: string;
+    /** Said when there is nothing to show. */
+    none: string;
+    className?: string;
+}) {
+    if (flats.length === 0) {
+        return (
+            <div className={`rounded-[var(--radius-panel)] bg-surface-2 px-6 py-12 text-center ${className ?? ''}`}>
+                <p className="text-title-3">{none}</p>
+                <Link href="/properties" className="btn btn-secondary mt-5">See all flats</Link>
+            </div>
+        );
+    }
+    return (
+        <section className={className} aria-label="Flats to let">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {flats.map((p, i) => <PropertyCard key={p.property_id} property={p} priority={i < 2} />)}
+            </div>
+            <div className="mt-8 flex justify-center">
+                <Link href={moreHref} prefetch={false} className="btn btn-secondary">
+                    {total > flats.length ? `See all ${total.toLocaleString('en-IN')} flats` : 'Filter these flats'}
+                </Link>
+            </div>
         </section>
     );
 }

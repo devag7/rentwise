@@ -15,9 +15,9 @@ type Params = { [key: string]: string | string[] | undefined };
 const reader = (params: Params) => (k: string) => { const v = params[k]; return Array.isArray(v) ? v[0] : v; };
 
 export const metadata: Metadata = {
-    title: 'Flats for rent in Bangalore, with the usual rent on each',
+    title: 'Flats and houses for rent in Bangalore, with the usual rent on each',
     description:
-        'Browse Bangalore flats for rent by area, budget and size. Each one shows its photos, deposit and maintenance, and how its rent compares with similar flats nearby. Free, no login.',
+        'Browse Bangalore flats and houses for rent by area, budget and size. Each one shows its photos, deposit and maintenance, and how its rent compares with similar flats nearby. Free, no login.',
     alternates: { canonical: '/properties' },
 };
 
@@ -32,7 +32,7 @@ export default async function Properties({ searchParams }: { searchParams: Promi
 
     const [{ flats, total }, areas] = await Promise.all([
         searchFlats(onMap ? { ...filters, page: MAP_PAGE } : filters),
-        getCachedListedAreas(),
+        getCachedListedAreas().catch(() => []),
     ]);
     const area = areas.find((a) => a.area_id === filters.area);
     const slug = area && areaSlug(area.name);

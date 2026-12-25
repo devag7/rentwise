@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState, useEffect } from 'react';
 import { List, X } from '@phosphor-icons/react';
-import { createClient } from '@/utils/supabase/client';
+import { getClient } from '@/utils/supabase/lazy';
 import { useAppContext } from '@/components/providers/AppContext';
 
 const LINKS = [
@@ -34,7 +34,7 @@ export default function Navbar() {
     }, [isOpen]);
 
     const handleLogout = async () => {
-        await createClient().auth.signOut();
+        await (await getClient()).auth.signOut();
         router.push('/');
     };
 
