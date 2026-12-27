@@ -273,7 +273,6 @@ export default async function PropertyDetails({ params }: { params: Promise<{ id
                                 <ApplicationCard
                                     property_id={property.property_id}
                                     landlord_id={(property.landlord_id as string) || null}
-                                    landlord_phone={(property.landlord_phone as string) || null}
                                     source={property.source}
                                     source_url={property.source_url}
                                 />

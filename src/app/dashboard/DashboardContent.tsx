@@ -9,13 +9,18 @@ import LandlordApplications from '@/components/dashboard/LandlordApplications';
 import TenantApplications from '@/components/dashboard/TenantApplications';
 import Container from '@/components/ui/Container';
 import toast from 'react-hot-toast';
+import { WhatsappLogo } from '@phosphor-icons/react';
+import { listingPhotos } from '@/utils/display';
+import { formatINR } from '@/utils/market';
+import { track } from '@/utils/analytics';
 
 export default function DashboardContent() {
     const router = useRouter();
     const supabase = createClient();
     const [userId, setUserId] = useState<string | null>(null);
     const [userRole, setUserRole] = useState<string | null>(null);
-    const [myProperties, setMyProperties] = useState<Property[]>([]);
+    const [myProperties, setMyProperties] = useState<OwnProperty[]>([]);
+    const [isAdmin, setIsAdmin] = useState(false);
     const [savedProperties, setSavedProperties] = useState<Property[]>([]);
     const [isFetchingProperties, setIsFetchingProperties] = useState(false);
 
@@ -35,7 +40,7 @@ export default function DashboardContent() {
             .order('created_at', { ascending: false });
 
         if (!error && data) {
-            const formattedData: Property[] = data.map(item => ({
+            const formattedData: OwnProperty[] = data.map(item => ({
                 ...item,
                 area_name: item.areas?.name || 'Unknown Area'
             }));
@@ -76,11 +81,12 @@ export default function DashboardContent() {
             .order('created_at', { ascending: false });
 
         if (!error && data) {
-            type FavoriteRow = { properties: Property & { areas: { name: string } | null } };
-            const formattedData: Property[] = (data as unknown as FavoriteRow[]).map((item) => ({
-                ...item.properties,
-                area_name: item.properties.areas?.name || 'Unknown Area'
-            }));
+            // A saved flat that was taken down since comes back as null.
+            type FavoriteRow = { properties: (Property & { areas: { name: string } | null }) | null };
+            const formattedData: Property[] = (data as unknown as FavoriteRow[]).flatMap(({ properties: p }) => (p ? [{
+                ...p,
+                area_name: p.areas?.name || 'Unknown Area'
+            }] : []));
             setSavedProperties(formattedData);
         } else {
             console.error(error);
@@ -97,6 +103,7 @@ export default function DashboardContent() {
                 setUserId(session.user.id);
                 const role = session.user.user_metadata?.role || 'tenant';
                 setUserRole(role);
+                supabase.rpc('is_site_admin').then(({ data }) => setIsAdmin(data === true));
 
                 if (role === 'landlord') {
                     fetchMyProperties(session.user.id);
@@ -107,7 +114,7 @@ export default function DashboardContent() {
             }
         };
         fetchUser();
-    }, [router, supabase.auth, fetchMyProperties, fetchSavedProperties]);
+    }, [router, supabase, fetchMyProperties, fetchSavedProperties]);
 
     const handleDelete = async ({ property_id, image_url }: Property) => {
         if (!confirm('Delete this listing? This can’t be undone.')) return;
@@ -149,7 +156,10 @@ export default function DashboardContent() {
                         </p>
                     </div>
 
-                    {isLandlord && <Link href="/list-your-flat" className="btn btn-primary btn-sm">List a flat</Link>}
+                    <div className="flex gap-3">
+                        {isAdmin && <Link href="/review" className="btn btn-secondary btn-sm">Review flats</Link>}
+                        {isLandlord && <Link href="/list-your-flat" className="btn btn-primary btn-sm">List a flat</Link>}
+                    </div>
                 </header>
 
                 <div className="mt-10 space-y-14">
@@ -197,11 +207,9 @@ export default function DashboardContent() {
                             </div>
                         ) : (
                             <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                                {listed.map(property => (
-                                    isLandlord
-                                        ? <OwnFlat key={property.property_id} property={property} onDelete={handleDelete} />
-                                        : <PropertyCard key={property.property_id} property={property} />
-                                ))}
+                                {isLandlord
+                                    ? myProperties.map(property => <OwnFlat key={property.property_id} property={property} onDelete={handleDelete} />)
+                                    : savedProperties.map(property => <PropertyCard key={property.property_id} property={property} />)}
                             </div>
                         )}
                     </section>
@@ -221,13 +229,38 @@ export default function DashboardContent() {
     );
 }
 
-function OwnFlat({ property, onDelete }: { property: Property; onDelete: (flat: Property) => void }) {
+type OwnProperty = Property & { review?: 'pending' | 'approved' | 'rejected'; review_note?: string | null };
+
+function OwnFlat({ property, onDelete }: { property: OwnProperty; onDelete: (flat: Property) => void }) {
+    const { property_id, review, review_note, property_type, area_name, society, rent, image_url } = property;
+    const live = review === undefined || review === 'approved';
+    const name = `${property_type} in ${society ? `${society}, ` : ''}${area_name}`;
+    const photo = listingPhotos(image_url)[0];
     return (
         <div className="flex flex-col gap-2">
-            <PropertyCard property={property} />
-            <button type="button" onClick={() => onDelete(property)} className="btn btn-secondary btn-sm self-start text-bad">
-                Delete listing
-            </button>
+            {live ? <PropertyCard property={property} /> : (
+                // No link: nobody can open the page of a flat that isn't live.
+                <div className="card overflow-hidden">
+                    {photo && <img src={photo} alt="" className="aspect-[4/3] w-full object-cover" />}
+                    <div className="p-4">
+                        <p className="font-semibold">{review === 'pending' ? 'Waiting for review' : 'Not accepted'}</p>
+                        <p className="mt-1 text-callout text-label-2">
+                            {review === 'pending' ? 'Renters see it once it is approved.' : `${review_note ? `${review_note.replace(/[.\s]+$/, '')}. ` : ''}Delete it and post it again once that is fixed.`}
+                        </p>
+                        <p className="mt-3 text-headline">{name}</p>
+                        <p className="text-callout num">{formatINR(rent)} a month</p>
+                    </div>
+                </div>
+            )}
+            <div className="flex flex-wrap gap-2">
+                {live && (
+                    <a href={`https://wa.me/?text=${encodeURIComponent(`${name}, ${formatINR(rent)} a month\n${window.location.origin}/properties/${property_id}`)}`}
+                        target="_blank" rel="noopener noreferrer" onClick={() => track('share', { channel: 'whatsapp', kind: 'owner', property_id })} className="btn btn-secondary btn-sm">
+                        <WhatsappLogo size={18} aria-hidden /> Send to your groups
+                    </a>
+                )}
+                <button type="button" onClick={() => onDelete(property)} className="btn btn-secondary btn-sm text-bad">Delete listing</button>
+            </div>
         </div>
     );
 }

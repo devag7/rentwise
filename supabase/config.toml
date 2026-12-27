@@ -14,3 +14,6 @@ verify_jwt = false
 
 [functions.send-alerts]
 verify_jwt = false
+
+[functions.review-notice]
+verify_jwt = false

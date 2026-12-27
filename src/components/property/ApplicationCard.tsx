@@ -12,14 +12,13 @@ import { isBuildingPage, sourceSite } from '@/utils/display';
 interface Props {
     property_id: number;
     landlord_id: string | null;
-    landlord_phone: string | null;
     source?: string;
     source_url?: string;
 }
 
 const MAX_KYC_BYTES = 2 * 1024 * 1024;
 
-export default function ApplicationCard({ property_id, landlord_id, landlord_phone, source, source_url }: Props) {
+export default function ApplicationCard({ property_id, landlord_id, source, source_url }: Props) {
     const buildingPage = isBuildingPage(source_url);
     const site = sourceSite(source, source_url);
     const { user, role } = useAppContext();
@@ -28,7 +27,7 @@ export default function ApplicationCard({ property_id, landlord_id, landlord_pho
     const [intent, setIntent] = useState('');
     const [moveDate, setMoveDate] = useState('');
     const [kycFile, setKycFile] = useState<File | null>(null);
-    const [phoneShown, setPhoneShown] = useState(false);
+    const [phone, setPhone] = useState<string | null>(null);
 
     const handleKycChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -86,8 +85,10 @@ export default function ApplicationCard({ property_id, landlord_id, landlord_pho
         }
     };
 
-    const revealPhone = () => {
-        setPhoneShown(true);
+    const revealPhone = async () => {
+        const { data } = await (await getClient()).from('owner_contacts').select('phone').eq('property_id', property_id).maybeSingle();
+        if (!data) { toast.error('The number could not be shown. Send a message instead.'); return; }
+        setPhone(data.phone);
         track('contact_revealed', { property_id });
     };
 
@@ -131,9 +132,9 @@ export default function ApplicationCard({ property_id, landlord_id, landlord_pho
                                 Message landlord
                             </Link>
                         )}
-                        {landlord_phone && (user ? (
-                            phoneShown
-                                ? <a href={`tel:${landlord_phone}`} className="link mx-auto mt-1 text-headline num">{landlord_phone}</a>
+                        {landlord_id && (user ? (
+                            phone
+                                ? <a href={`tel:${phone}`} className="link mx-auto mt-1 text-headline num">{phone}</a>
                                 : <button onClick={revealPhone} className="link mx-auto mt-1 text-callout">Show phone number</button>
                         ) : (
                             <Link href="/login/tenant" className="link mx-auto mt-1 text-callout">Log in to see the phone number</Link>

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
-import { Camera, WhatsappLogo, X } from '@phosphor-icons/react';
+import { Camera, X } from '@phosphor-icons/react';
 import { useAppContext } from '@/components/providers/AppContext';
 import { getClient, mayHaveSession } from '@/utils/supabase/lazy';
 import { formatINR, marketKey, type MarketStatsMap } from '@/utils/market';
@@ -35,7 +35,7 @@ export default function PostFlat({ areas, stats }: { areas: { area_id: number; n
     const [ready, setReady] = useState(false);
     const [adding, setAdding] = useState(false);
     const [busy, setBusy] = useState(false);
-    const [posted, setPosted] = useState<{ id: number; text: string } | null>(null);
+    const [posted, setPosted] = useState<string | null>(null);
 
     // Pick up where this browser left off, then keep what is typed.
     useEffect(() => {
@@ -76,7 +76,7 @@ export default function PostFlat({ areas, stats }: { areas: { area_id: number; n
         e.preventDefault();
         if (!user || !area || !rent) return;
         setBusy(true);
-        const t = toast.loading(photos.length ? 'Sending your photos…' : 'Posting your flat…');
+        const t = toast.loading(photos.length ? 'Sending your photos…' : 'Sending your flat…');
         try {
             const db = await getClient();
             const stamp = Date.now();
@@ -87,45 +87,41 @@ export default function PostFlat({ areas, stats }: { areas: { area_id: number; n
                 return db.storage.from('listing-images').getPublicUrl(path).data.publicUrl;
             }));
             const society = f.society.trim() || null;
-            const core = {
+            const { data, error } = await db.from('properties').insert({
                 landlord_id: user.id, area_id: area.area_id, address: society ?? `Flat in ${area.name}`, property_type: f.size, rent,
                 size: int(f.sqft), deposit: int(f.deposit), bathrooms: int(f.bathrooms), furnishing_status: f.furnishing || null,
-                parking: yesNo(f.parking), description: f.description.trim() || null, landlord_phone: f.phone.trim(), image_url: urls.join(',') || null,
-            };
-            const details = {
+                parking: yesNo(f.parking), description: f.description.trim() || null, image_url: urls.join(',') || null,
                 society, maintenance: int(f.maintenance), floor: int(f.floor), total_floors: int(f.total_floors),
                 tenants: tenants.length ? tenants : null, pets_allowed: yesNo(f.pets), available_from: f.available || null,
-            };
-            let res = await db.from('properties').insert({ ...core, ...details }).select('property_id').single();
-            // A database without phase 22 has no room for the details; the flat still goes up.
-            if (res.error?.code === 'PGRST204' || res.error?.code === '42703') res = await db.from('properties').insert(core).select('property_id').single();
-            if (res.error || !res.data) throw res.error ?? new Error('Nothing came back');
+            }).select('property_id').single();
+            if (error || !data) throw error ?? new Error('Nothing came back');
+            // Kept apart from the flat, which anyone can read.
+            const { error: noPhone } = await db.from('owner_contacts').insert({ property_id: data.property_id, phone: f.phone.trim() });
+            if (noPhone) {
+                await db.from('properties').delete().eq('property_id', data.property_id);
+                throw noPhone;
+            }
             track('listing_created', { area_id: area.area_id, property_type: f.size, photos: urls.length });
-            toast.success('Your flat is posted.', { id: t });
-            setPosted({ id: res.data.property_id as number, text: `${f.size} for rent in ${society ? `${society}, ` : ''}${area.name}, ${formatINR(rent)} a month` });
+            toast.success('Your flat is sent.', { id: t });
+            setPosted(`${f.size} in ${society ? `${society}, ` : ''}${area.name}, ${formatINR(rent)} a month`);
             void clearDraft();
             window.scrollTo({ top: 0 });
-        } catch {
-            toast.error('Your flat could not be posted. Nothing was lost, so please try again.', { id: t });
+        } catch (err) {
+            // P0001 is the database's own message: too many flats waiting.
+            const { code, message } = err as { code?: string; message?: string };
+            toast.error(code === 'P0001' && message ? `${message}. Post this one after that.` : 'Your flat could not be posted. Nothing was lost, so please try again.', { id: t });
         } finally {
             setBusy(false);
         }
     };
 
     if (posted) {
-        const path = `/properties/${posted.id}`;
-        const share = () => {
-            track('share', { channel: 'whatsapp', kind: 'owner', property_id: posted.id });
-            window.open(`https://wa.me/?text=${encodeURIComponent(`${posted.text}\n${window.location.origin}${path}`)}`, '_blank', 'noopener');
-        };
         return (
             <section className="board mt-8 max-w-2xl p-6 sm:p-8" aria-live="polite">
-                <h2 className="text-title-2">Your flat is posted</h2>
-                <p className="mt-2 text-lead">{posted.text}. It joins the search within half an hour.</p>
-                <div className="mt-6 flex flex-wrap gap-3">
-                    <button type="button" onClick={share} className="btn bg-on-accent text-accent"><WhatsappLogo size={20} aria-hidden /> Send it to your groups</button>
-                    <Link href={path} className="btn border border-on-accent text-on-accent">See your flat</Link>
-                </div>
+                <h2 className="text-title-2">Your flat is waiting for review</h2>
+                <p className="mt-2 text-lead">{posted}.</p>
+                <p className="mt-2">We look at every flat before renters see it. Your dashboard says when it is live, and has a link to send to your groups.</p>
+                <Link href="/dashboard" className="btn mt-6 bg-on-accent text-accent">Go to your dashboard</Link>
             </section>
         );
     }
@@ -233,12 +229,12 @@ export default function PostFlat({ areas, stats }: { areas: { area_id: number; n
                         <Field label="Anything else a renter should know" name="description" wide>
                             <textarea id="pf-description" name="description" value={f.description} onChange={set} maxLength={1000} className="field min-h-[110px] resize-y" />
                         </Field>
-                        <Field label="Your phone number" name="phone" wide hint="Shown on your flat's page to renters who are signed in.">
+                        <Field label="Your phone number" name="phone" wide hint="Shown to signed-in renters on your flat's page, once it is live.">
                             <input id="pf-phone" type="tel" name="phone" value={f.phone} onChange={set} required pattern="[0-9+ \-]{10,16}" title="A phone number with at least 10 digits" autoComplete="tel" className="field num" />
                         </Field>
                     </div>
                 </section>
-                {user && <button type="submit" disabled={busy || adding} className="btn btn-primary btn-lg w-full sm:w-auto">{busy ? 'Posting…' : 'Post my flat'}</button>}
+                {user && <button type="submit" disabled={busy || adding} className="btn btn-primary btn-lg w-full sm:w-auto">{busy ? 'Sending…' : 'Send for review'}</button>}
             </form>
 
             <aside className="min-w-0 space-y-8 lg:sticky lg:top-20 lg:self-start">
