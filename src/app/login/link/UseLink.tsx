@@ -1,0 +1,47 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { getClient } from '@/utils/supabase/lazy';
+import { track } from '@/utils/analytics';
+
+/**
+ * Where the emailed link lands. It signs in on a tap and not by itself, because
+ * mail apps open links to scan them, and that would use the link up.
+ */
+export default function UseLink() {
+    const token = useRef('');
+    const [state, setState] = useState<'ready' | 'busy' | 'failed'>('ready');
+
+    useEffect(() => {
+        if (!window.location.hash) return;
+        token.current = window.location.hash.slice(1);
+        window.history.replaceState(null, '', window.location.pathname);
+    }, []);
+
+    const signIn = async () => {
+        if (!token.current) { setState('failed'); return; }
+        setState('busy');
+        const { error } = await (await getClient()).auth.verifyOtp({ token_hash: token.current, type: 'recovery' }).catch((error) => ({ error }));
+        if (error) { setState('failed'); return; }
+        track('login', { method: 'link' });
+        window.location.replace('/dashboard');
+    };
+
+    if (state === 'failed') {
+        return (
+            <div role="alert">
+                <h1 className="text-title-2">This link no longer works</h1>
+                <p className="mt-2 text-label-2">A link works once, and only for a short time. Ask for a new one on the sign-in page.</p>
+                <Link href="/login" className="btn btn-primary btn-lg mt-6 w-full">Go to sign in</Link>
+            </div>
+        );
+    }
+    return (
+        <>
+            <h1 className="text-title-2">Sign in to RentWise</h1>
+            <p className="mt-2 text-label-2">You came from the link in your email.</p>
+            <button type="button" onClick={signIn} disabled={state === 'busy'} className="btn btn-primary btn-lg mt-6 w-full">{state === 'busy' ? 'Signing in…' : 'Sign in'}</button>
+        </>
+    );
+}
