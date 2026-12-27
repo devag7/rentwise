@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react';
-import { createClient } from '@/utils/supabase/client';
+import { getClient } from '@/utils/supabase/lazy';
 import { Flag } from '@phosphor-icons/react';
 import toast from 'react-hot-toast';
 import { track } from '@/utils/analytics';
@@ -28,7 +28,6 @@ function sessionId(): string | null {
  * without an account; >= 3 reports hides it from listing queries.
  */
 export default function ReportListing({ propertyId }: { propertyId: number }) {
-    const supabase = createClient();
     const [open, setOpen] = useState(false);
     const [reason, setReason] = useState('');
     const [detail, setDetail] = useState('');
@@ -36,7 +35,7 @@ export default function ReportListing({ propertyId }: { propertyId: number }) {
 
     const submit = async () => {
         if (!reason) return;
-        const { error } = await supabase.from('listing_reports').insert({
+        const { error } = await (await getClient()).from('listing_reports').insert({
             property_id: propertyId,
             reason,
             detail: detail.trim() || null,

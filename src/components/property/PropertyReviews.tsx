@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import toast from 'react-hot-toast';
-import { createClient } from '@/utils/supabase/client';
+import { getClient } from '@/utils/supabase/lazy';
 import { useAppContext } from '@/components/providers/AppContext';
 
 export interface Review {
@@ -30,7 +30,7 @@ export default function PropertyReviews({ propertyId, initialReviews }: { proper
         e.preventDefault();
         if (!user) return;
         setBusy(true);
-        const { data, error } = await createClient()
+        const { data, error } = await (await getClient())
             .from('reviews')
             .insert({ property_id: propertyId, tenant_id: user.id, rating, review_text: text.trim() || null })
             .select('review_id, rating, review_text, created_at')

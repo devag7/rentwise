@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import toast from 'react-hot-toast';
-import { createClient } from '@/utils/supabase/client';
+import { getClient } from '@/utils/supabase/lazy';
 import { track, getSessionId } from '@/utils/analytics';
 
 /**
@@ -25,7 +25,7 @@ export default function PaidRentForm({ areas }: { areas: { area_id: number; name
             return;
         }
         setBusy(true);
-        const { error } = await createClient().from('rent_submissions').insert({
+        const { error } = await (await getClient()).from('rent_submissions').insert({
             area_id: parseInt(areaId),
             property_type: bhk,
             rent: rentNum,

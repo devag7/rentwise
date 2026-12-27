@@ -1,16 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import PropertyCard from '@/components/PropertyCard';
 import RentTrendChart from '@/components/RentTrendChart';
 import Container from '@/components/ui/Container';
 import MarketBar from '@/components/ui/MarketBar';
 import { BHK_TYPES } from '@/utils/market';
 import {
     BASE_URL, HISTORY_DAYS, bhkSlug, findAreaBySlug, getAreaStats, getPaidStats,
-    getAreaHistory, getCheapestListings, listingsHref, formatINR, formatDate, todayIST,
+    getAreaHistory, getAreaFlats, listingsHref, formatINR, formatDate, todayIST,
 } from '../_lib';
-import { JsonLd, Breadcrumbs, SectionLabel, FaqSection, CheckCta, breadcrumbJsonLd, faqJsonLd, type Faq } from '../_ui';
+import { JsonLd, Breadcrumbs, SectionLabel, FaqSection, CheckCta, FlatGrid, breadcrumbJsonLd, faqJsonLd, type Faq } from '../_ui';
 
 export const revalidate = 3600;
 export const dynamicParams = true;
@@ -32,19 +31,19 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 
     if (parts.length === 0) {
         return {
-            title: `Rent in ${area.name}, Bangalore`,
-            description: `Too few active listings in ${area.name} right now to publish a median rent. RentWise only shows numbers backed by at least 3 real comparables.`,
+            title: `Flats and houses for rent in ${area.name}, Bangalore`,
+            description: `Flats to let in ${area.name} right now. There are too few to give a usual rent yet: RentWise needs at least three of the same size.`,
             alternates: { canonical },
             robots: { index: false, follow: true },
         };
     }
     return {
-        title: `Rent in ${area.name}, Bangalore: median ${parts.join(' · ')}`,
+        title: `Flats and houses for rent in ${area.name}, Bangalore: ${parts.slice(-2).join(', ')}`,
         description:
-            `Median asking rent in ${area.name}, Bangalore from live listings: ${parts.join(', ')}. ` +
-            `Typical ranges, trend, the cheapest flats available now, and a fair-rent checker.`,
+            `Flats to let in ${area.name} now, with photos and deposit. Usual rents there: ${parts.join(', ')}, ` +
+            `from live listings, with ranges and the trend.`,
         alternates: { canonical },
-        openGraph: { title: `Rent in ${area.name}, Bangalore`, url: `${BASE_URL}${canonical}` },
+        openGraph: { title: `Flats and houses for rent in ${area.name}, Bangalore`, url: `${BASE_URL}${canonical}` },
     };
 }
 
@@ -53,11 +52,11 @@ export default async function AreaRentPage({ params }: { params: Params }) {
     const area = await findAreaBySlug(slug);
     if (!area) notFound();
 
-    const [stats, paid, history, listings] = await Promise.all([
+    const [stats, paid, history, found] = await Promise.all([
         getAreaStats(area.area_id),
         getPaidStats(area.area_id),
         getAreaHistory(area.area_id),
-        getCheapestListings(area.area_id),
+        getAreaFlats(area.area_id),
     ]);
     const asOf = formatDate(todayIST());
     const path = `/bangalore/rent/${slug}`;
@@ -109,20 +108,34 @@ export default async function AreaRentPage({ params }: { params: Params }) {
             <Container>
                 <Breadcrumbs crumbs={crumbs} />
 
-                <h1 className="text-title-1 break-words text-balance">Rent in {area.name}</h1>
-                {markets.length > 0 ? (
-                    <p className="mt-4 max-w-2xl text-lead text-label-2 text-balance">
-                        Median asking rent by size in {area.name}, Bangalore, from <span className="num">{totalComps}</span> live listings as of {asOf}.
-                        Real listings only, no estimates.
-                    </p>
-                ) : (
-                    <p className="mt-4 max-w-2xl text-lead text-label-2 text-balance">
-                        No flat size in {area.name} has 3 or more live listings right now, so we don’t publish a median here yet.
-                        too few comparables for an honest number. Any live listings are shown below.
-                    </p>
-                )}
+                <h1 className="text-title-1 break-words text-balance">Flats and houses for rent in {area.name}</h1>
+                <p className="mt-4 max-w-2xl text-lead text-label-2">
+                    {markets.length > 0 ? (
+                        <>
+                            The usual rent in {area.name}, Bangalore is{' '}
+                            {markets.map((m, i) => (
+                                <span key={m.bhk}>
+                                    {i > 0 && (i === markets.length - 1 ? ' and ' : ', ')}
+                                    <strong className="font-semibold text-label num">{formatINR(m.stat.median)}</strong> for a {m.bhk}
+                                </span>
+                            ))}
+                            , from <span className="num">{totalComps}</span> flats to let on {asOf}.
+                        </>
+                    ) : (
+                        <>No size in {area.name} has three flats to let right now, which is the least we need to give a usual rent.</>
+                    )}
+                </p>
 
-                <section className="mt-10" aria-label="Rent by configuration">
+                <FlatGrid
+                    className="mt-10"
+                    flats={found.flats}
+                    total={found.total}
+                    moreHref={listingsHref(area.area_id)}
+                    none={`No flats to let in ${area.name} right now`}
+                />
+
+                <h2 className="mt-16 text-title-2">Usual rent in {area.name}</h2>
+                <section className="mt-6" aria-label="Rent by size">
                     <ul className="flex flex-col gap-4">
                         {BHK_TYPES.map(t => {
                             const s = stats[t];
@@ -178,32 +191,6 @@ export default async function AreaRentPage({ params }: { params: Params }) {
                         </div>
                     </section>
                 )}
-
-                <section className="mt-16">
-                    <div className="mb-5 flex flex-wrap items-baseline justify-between gap-4">
-                        <h2 className="text-title-2">Cheapest flats in {area.name}</h2>
-                        <Link href={listingsHref(area.area_id)} className="link link-chevron text-callout">
-                            All listings in {area.name}
-                        </Link>
-                    </div>
-                    {listings.length === 0 ? (
-                        <div className="card px-6 py-12 text-center">
-                            <p className="text-title-3">No live listings right now</p>
-                            <p className="mt-2 text-label-2">New listings in {area.name} sync twice a day.</p>
-                        </div>
-                    ) : (
-                        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                            {listings.map((p, i) => (
-                                <PropertyCard
-                                    key={p.property_id}
-                                    property={p}
-                                    marketStat={p.area_id === area.area_id ? stats[p.property_type] : undefined}
-                                    priority={i < 3}
-                                />
-                            ))}
-                        </div>
-                    )}
-                </section>
 
                 <CheckCta />
 

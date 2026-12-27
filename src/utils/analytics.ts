@@ -1,6 +1,6 @@
 'use client'
 
-import { createClient } from '@/utils/supabase/client';
+import { getClient, mayHaveSession } from '@/utils/supabase/lazy';
 
 /**
  * First-party event tracking into Supabase (analytics_events table).
@@ -30,20 +30,30 @@ export function track(
 ): void {
     if (typeof window === 'undefined') return;
     try {
-        const supabase = createClient();
-        void supabase.auth.getUser().then(({ data }) =>
-            supabase.from('analytics_events').insert({
-                event_name: eventName,
-                user_id: data.user?.id ?? null,
-                session_id: getSessionId(),
-                path: window.location.pathname,
-                properties,
-            })
-        ).then(({ error }) => {
-            if (error && process.env.NODE_ENV !== 'production') {
-                console.warn('[analytics]', error.message);
-            }
-        });
+        const event = {
+            event_name: eventName,
+            user_id: null as string | null,
+            session_id: getSessionId(),
+            path: window.location.pathname,
+            properties,
+        };
+        const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+        const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+        if (!url || !key) return;
+        if (mayHaveSession()) {
+            void getClient().then(async (db) => {
+                const { data } = await db.auth.getUser();
+                await db.from('analytics_events').insert({ ...event, user_id: data.user?.id ?? null });
+            }).catch(() => {});
+            return;
+        }
+        // Signed out: one plain request, without downloading the client library.
+        void fetch(`${url}/rest/v1/analytics_events`, {
+            method: 'POST',
+            keepalive: true,
+            headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+            body: JSON.stringify(event),
+        }).catch(() => {});
     } catch {
         // Analytics must never throw into app code.
     }

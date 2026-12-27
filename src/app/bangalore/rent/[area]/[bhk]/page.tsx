@@ -1,16 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import PropertyCard from '@/components/PropertyCard';
 import RentTrendChart from '@/components/RentTrendChart';
 import Container from '@/components/ui/Container';
 import MarketBar from '@/components/ui/MarketBar';
 import { BHK_TYPES } from '@/utils/market';
 import {
     BASE_URL, HISTORY_DAYS, bhkFromSlug, bhkSlug, findAreaBySlug, getAreaStats, getPaidStats,
-    getAreaHistory, getCheapestListings, listingsHref, formatINR, formatDate, todayIST,
+    getAreaHistory, getAreaFlats, listingsHref, formatINR, formatDate, todayIST,
 } from '../../_lib';
-import { JsonLd, Breadcrumbs, SectionLabel, Stat, FaqSection, CheckCta, breadcrumbJsonLd, faqJsonLd, type Faq } from '../../_ui';
+import { JsonLd, Breadcrumbs, SectionLabel, Stat, FaqSection, CheckCta, FlatGrid, breadcrumbJsonLd, faqJsonLd, type Faq } from '../../_ui';
 
 export const revalidate = 3600;
 export const dynamicParams = true;
@@ -41,21 +40,20 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
     if (!stat) {
         return {
             title: `${bhk} for rent in ${area.name}, Bangalore`,
-            description: `Too few active ${bhk} listings in ${area.name} right now to publish a median rent. RentWise only shows numbers backed by at least 3 real comparables.`,
+            description: `${bhk} flats to let in ${area.name} right now. There are too few to give a usual rent yet: RentWise needs at least three.`,
             alternates: { canonical },
             robots: { index: false, follow: true },
         };
     }
 
-    const range = stat.p25 != null && stat.p75 != null ? ` Typical range ${formatINR(stat.p25)} to ${formatINR(stat.p75)}.` : '';
+    const range = stat.p25 != null && stat.p75 != null ? ` Half ask ${formatINR(stat.p25)} to ${formatINR(stat.p75)}.` : '';
     return {
-        title: `${bhk} for rent in ${area.name}, Bangalore: ${formatINR(stat.median)} median`,
+        title: `${bhk} for rent in ${area.name}, Bangalore: usually ${formatINR(stat.median)}`,
         description:
-            `Median ${bhk} asking rent in ${area.name} is ${formatINR(stat.median)}/month from ${stat.count} live listings.${range} ` +
-            `See the trend, the cheapest flats available now, and check if your rent is fair.`,
+            `${stat.count} ${bhk} flats to let in ${area.name} now, with photos and deposit. The usual rent is ${formatINR(stat.median)} a month.${range}`,
         alternates: { canonical },
         openGraph: {
-            title: `${bhk} rent in ${area.name}: ${formatINR(stat.median)} median`,
+            title: `${bhk} for rent in ${area.name}: usually ${formatINR(stat.median)}`,
             url: `${BASE_URL}${canonical}`,
         },
     };
@@ -66,11 +64,11 @@ export default async function BhkRentPage({ params }: { params: Params }) {
     if (!r) notFound();
     const { area, bhk, slug } = r;
 
-    const [stats, paid, history, listings] = await Promise.all([
+    const [stats, paid, history, found] = await Promise.all([
         getAreaStats(area.area_id),
         getPaidStats(area.area_id),
         getAreaHistory(area.area_id, bhk),
-        getCheapestListings(area.area_id, bhk),
+        getAreaFlats(area.area_id, bhk),
     ]);
     const stat = stats[bhk];
     const paidStat = paid[bhk];
@@ -127,20 +125,28 @@ export default async function BhkRentPage({ params }: { params: Params }) {
 
                 <h1 className="text-title-1 break-words text-balance">{bhk} for rent in {area.name}, Bangalore</h1>
 
-                {stat ? (
-                    <p className="mt-4 max-w-2xl text-lead text-label-2 text-balance">
-                        A {bhk} in {area.name} asks a median of <strong className="font-semibold text-label num">{formatINR(stat.median)}/mo</strong>,
-                        based on <span className="num">{stat.count}</span> live listings as of {asOf}. Real listings only, no estimates.
-                    </p>
-                ) : (
-                    <p className="mt-4 max-w-2xl text-lead text-label-2 text-balance">
-                        There are fewer than 3 live {bhk} listings in {area.name} right now, so we don’t publish a median.
-                        too few comparables for an honest number. Any live listings are shown below.
-                    </p>
-                )}
+                <p className="mt-4 max-w-2xl text-lead text-label-2">
+                    {stat ? (
+                        <>
+                            The usual rent for a {bhk} in {area.name} is{' '}
+                            <strong className="font-semibold text-label num">{formatINR(stat.median)} a month</strong>, from{' '}
+                            <span className="num">{stat.count}</span> flats to let on {asOf}.
+                        </>
+                    ) : (
+                        <>Fewer than three {bhk} flats are to let in {area.name} right now, too few to give a usual rent.</>
+                    )}
+                </p>
+
+                <FlatGrid
+                    className="mt-10"
+                    flats={found.flats}
+                    total={found.total}
+                    moreHref={listingsHref(area.area_id, bhk)}
+                    none={`No ${bhk} flats to let in ${area.name} right now`}
+                />
 
                 {stat && (
-                    <section className="mt-10" aria-label="Rent statistics">
+                    <section className="mt-16" aria-label="Rent statistics">
                         <div className="card p-6 sm:p-8">
                             <div className="flex flex-wrap items-baseline justify-between gap-2">
                                 <div>
@@ -184,27 +190,6 @@ export default async function BhkRentPage({ params }: { params: Params }) {
                 <section className="mt-16">
                     <SectionLabel>Median trend, last <span className="num">{HISTORY_DAYS}</span> days</SectionLabel>
                     <RentTrendChart points={points} label={`${bhk} median asking rent, ${area.name}`} />
-                </section>
-
-                <section className="mt-16">
-                    <div className="mb-5 flex flex-wrap items-baseline justify-between gap-4">
-                        <h2 className="text-title-2">Cheapest {bhk} flats</h2>
-                        <Link href={listingsHref(area.area_id, bhk)} className="link link-chevron text-callout">
-                            All {bhk} in {area.name}
-                        </Link>
-                    </div>
-                    {listings.length === 0 ? (
-                        <div className="card px-6 py-12 text-center">
-                            <p className="text-title-3">No live {bhk} listings right now</p>
-                            <p className="mt-2 text-label-2">New listings in {area.name} sync twice a day.</p>
-                        </div>
-                    ) : (
-                        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                            {listings.map((p, i) => (
-                                <PropertyCard key={p.property_id} property={p} marketStat={stat} priority={i < 3} />
-                            ))}
-                        </div>
-                    )}
                 </section>
 
                 <section className="mt-16">

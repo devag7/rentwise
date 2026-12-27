@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
-import { createClient } from '@/utils/supabase/client';
+import { getClient } from '@/utils/supabase/lazy';
 import { useAppContext } from '@/components/providers/AppContext';
 
 interface Props {
@@ -44,7 +44,7 @@ export default function TourScheduler({ propertyId, landlordId, address }: Props
         }
 
         setIsScheduling(true);
-        const supabase = createClient();
+        const supabase = await getClient();
         // Slots are Bangalore time.
         const requested = `${selectedDate}T${to24h(selectedTime)}:00+05:30`;
         const { error } = await supabase.from('tours').insert({
