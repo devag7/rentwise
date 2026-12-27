@@ -7,6 +7,8 @@ import toast from 'react-hot-toast';
 import { MarketStat, getVerdict, formatINR } from '@/utils/market';
 import { useAppContext } from '@/components/providers/AppContext';
 import { loadSavedIds, setSaved } from '@/utils/favorites';
+import { toggleSavedFlat, useSavedFlats } from '@/utils/savedFlats';
+import { track } from '@/utils/analytics';
 import PhotoStrip from '@/components/PhotoStrip';
 import { listingPhotos, listingTitle, sourceSite, suitsLine } from '@/utils/display';
 
@@ -63,23 +65,27 @@ export default function PropertyCard({
     priority?: boolean;
 }) {
     const { user, role } = useAppContext();
-    const [isSaved, setIsSaved] = useState(false);
+    // Tenants with an account keep saved flats there; everyone else, in this browser.
+    const account = user && role === 'tenant' ? user.id : null;
+    const [inAccount, setInAccount] = useState(false);
+    const inBrowser = useSavedFlats().includes(property.property_id);
+    const isSaved = account ? inAccount : inBrowser;
 
     useEffect(() => {
-        if (!user || role !== 'tenant') return;
-        loadSavedIds(user.id).then(ids => setIsSaved(ids.has(property.property_id)));
-    }, [user, role, property.property_id]);
+        if (!account) return;
+        loadSavedIds(account).then(ids => setInAccount(ids.has(property.property_id)));
+    }, [account, property.property_id]);
 
     const handleToggleSave = async () => {
-        if (!user || role !== 'tenant') {
-            toast.error('Log in as a tenant to save flats.');
+        if (!account) {
+            if (toggleSavedFlat(property.property_id)) track('flat_saved', { property_id: property.property_id });
             return;
         }
         const next = !isSaved;
-        setIsSaved(next);
-        const ok = await setSaved(user.id, property.property_id, next);
+        setInAccount(next);
+        const ok = await setSaved(account, property.property_id, next);
         if (!ok) {
-            setIsSaved(!next);
+            setInAccount(!next);
             toast.error('Could not update saved flats.');
         }
     };

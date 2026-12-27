@@ -112,6 +112,25 @@ async function searchRows(f: FlatFilters, limit: number): Promise<SearchResult> 
     return { flats: rows.slice(0, limit).map((r) => trimPhotos(r.p)), total: rows.length };
 }
 
+async function byIds(ids: number[]): Promise<Property[]> {
+    const supabase = createPublicClient();
+    const res = await supabase.from('live_flats').select(FLAT_COLUMNS).in('property_id', ids);
+    if (!res.error) return ((res.data ?? []) as unknown as Property[]).map(trimPhotos);
+    if (!isMissingRelation(res.error)) stopOnError(res.error);
+    const { data } = await queryActive((activeOnly) => {
+        const q = supabase.from('properties').select(CARD_COLUMNS).in('property_id', ids);
+        return activeOnly ? q.eq('is_active', true) : q;
+    });
+    return ((data ?? []) as Record<string, unknown>[]).map(toProperty).map(trimPhotos);
+}
+
+/** These flats, in this order, leaving out any no longer to let. */
+export async function flatsByIds(ids: number[]): Promise<Property[]> {
+    if (!hasSupabaseEnv()) return [];
+    const found = new Map((await byIds([...ids].sort((a, b) => a - b))).map((f) => [f.property_id, f]));
+    return ids.flatMap((id) => found.get(id) ?? []);
+}
+
 /**
  * Everything up to and including `page`, so "Show more" keeps what's on screen.
  * A failed read throws, so a page that was good stays up.
