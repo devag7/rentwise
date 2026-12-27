@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { createPublicClient } from '@/utils/supabase/public';
+import { createPublicClient, isMissingRelation, stopOnError } from '@/utils/supabase/public';
 import Container from '@/components/ui/Container';
 
 export const revalidate = 3600;
@@ -29,6 +29,7 @@ async function getSummary() {
         supabase.from('area_rent_history').select('snapshot_date').order('snapshot_date', { ascending: true }).limit(1),
         supabase.from('area_rent_history').select('snapshot_date').order('snapshot_date', { ascending: false }).limit(1),
     ]);
+    if (!isMissingRelation(markets.error)) stopOnError(markets.error);
     return {
         markets: markets.error ? null : markets.count ?? 0,
         historyRows: historyCount.error ? null : historyCount.count ?? 0,

@@ -1,7 +1,8 @@
-import { createPublicClient } from '@/utils/supabase/public';
+import { createPublicClient, isMissingRelation, stopOnError } from '@/utils/supabase/public';
 import { toCsv, csvResponse, getAreaNames } from '../_csv';
 
-export const revalidate = 3600;
+// One row a day per market is added, in the evening. This reads the whole table.
+export const revalidate = 43200;
 
 const HEADER = ['snapshot_date', 'area', 'area_id', 'bhk', 'median_rent_inr', 'p25', 'p75', 'listings'];
 const FILENAME = 'bangalore-rent-history.csv';
@@ -23,6 +24,7 @@ export async function GET() {
             .order('area_id')
             .order('property_type')
             .range(from, from + PAGE - 1);
+        if (!isMissingRelation(error)) stopOnError(error);
         if (error || !data) {
             // Table missing (phase 15 not applied): honest empty file.
             if (from === 0) return csvResponse(toCsv(HEADER, []), FILENAME);

@@ -20,8 +20,8 @@ import { ArrowSquareOut, WarningCircle } from '@phosphor-icons/react/dist/ssr';
 import { CARD_COLUMNS, toProperty, queryActive } from '@/utils/listings';
 import Container from '@/components/ui/Container';
 
-// Listing pages are public data: cache and refresh every 10 minutes.
-export const revalidate = 600;
+// Flats change when an import runs or an owner edits one, so half an hour is fresh enough.
+export const revalidate = 1800;
 
 // Render on first request, then serve from cache (no DB access at build time).
 export async function generateStaticParams() {
@@ -72,18 +72,20 @@ export default async function PropertyDetails({ params }: { params: Promise<{ id
         getMarketStats(supabase, { areaId }),
         queryActive((activeOnly) => {
             let q = supabase.from('properties').select(CARD_COLUMNS)
-                .eq('area_id', areaId)
-                .neq('property_id', property.property_id);
+                .eq('area_id', areaId);
             if (activeOnly) q = q.eq('is_active', true);
             if (property.property_type) q = q.eq('property_type', property.property_type);
-            return q.order('rent', { ascending: true }).limit(24);
+            // The same question for every flat of this kind here, so one answer serves them all.
+            return q.order('rent', { ascending: true }).limit(25);
         }),
-        supabase.from('reviews').select('review_id, rating, review_text, created_at')
-            .eq('property_id', property.property_id).order('created_at', { ascending: false }).limit(20),
+        // Few flats have any, so all are read once and shared. Past 1,000, ask per flat again.
+        supabase.from('reviews').select('review_id, property_id, rating, review_text, created_at')
+            .order('created_at', { ascending: false }).limit(1000),
         supabase.from('paid_rent_stats').select('property_type, median, count').eq('area_id', areaId),
     ]);
 
     const stat = areaStats[marketKey(areaId, property.property_type)];
+    const reviews = ((reviewData ?? []) as (Review & { property_id: number })[]).filter((r) => r.property_id === property.property_id).slice(0, 20);
     const verdict = getVerdict(property.rent, stat);
     const verdictText = verdict
         ? (verdict.label === 'AT MARKET' ? 'usual rent for the area' : `${formatINR(Math.abs(property.rent - verdict.median))} ${verdict.label === 'UNDER MARKET' ? 'below' : 'above'} usual`)
@@ -92,7 +94,7 @@ export default async function PropertyDetails({ params }: { params: Promise<{ id
     const images = listingPhotos(property.image_url);
     // Cheapest first, but only real alternatives: photos, and not a price that looks mislabelled.
     const similar = ((similarData || []) as Record<string, unknown>[]).map(toProperty)
-        .filter((p) => listingPhotos(p.image_url).length > 0 && (!stat || p.rent > stat.median * 0.4))
+        .filter((p) => p.property_id !== property.property_id && listingPhotos(p.image_url).length > 0 && (!stat || p.rent > stat.median * 0.4))
         .slice(0, 4);
     const isActive = property.is_active !== false;
 
@@ -324,8 +326,8 @@ export default async function PropertyDetails({ params }: { params: Promise<{ id
 
                 <div className="mt-16 flex flex-col gap-5">
                     <NeighborhoodProfile areaId={areaId} areaName={property.area_name} stats={areaStats} paid={(paidData || []) as { property_type: string; median: number; count: number }[]} />
-                    {(property.source !== 'scraped' || (reviewData?.length ?? 0) > 0) && (
-                        <PropertyReviews propertyId={property.property_id} initialReviews={(reviewData || []) as Review[]} />
+                    {(property.source !== 'scraped' || reviews.length > 0) && (
+                        <PropertyReviews propertyId={property.property_id} initialReviews={reviews} />
                     )}
                 </div>
             </Container>

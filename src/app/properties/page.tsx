@@ -32,7 +32,7 @@ export default async function Properties({ searchParams }: { searchParams: Promi
 
     const [{ flats, total }, areas] = await Promise.all([
         searchFlats(onMap ? { ...filters, page: MAP_PAGE } : filters),
-        getCachedListedAreas(),
+        getCachedListedAreas().catch(() => []),
     ]);
     const area = areas.find((a) => a.area_id === filters.area);
     const slug = area && areaSlug(area.name);

@@ -1,12 +1,12 @@
 name: IndexNow
 
 # Tells Bing (and through it DuckDuckGo / ChatGPT search, plus Yandex, Naver,
-# Seznam) about every URL in the sitemap, so new area pages and listings get
-# crawled within hours instead of weeks. Google does not use IndexNow.
+# Seznam) about the area pages and the flats an import touched in the last two
+# days, so they get crawled within hours instead of weeks. Google does not use it.
+# Not on a release: that changes no listing, and it sent crawlers to 1,100 pages
+# in the minutes when none of them was saved yet.
 # The key is public by design; it is served at /<key>.txt from public/.
 on:
-  push:
-    branches: [main]
   schedule:
     - cron: '41 2 * * *' # 08:11 IST, after the morning syncs
   workflow_dispatch:
@@ -29,7 +29,14 @@ jobs:
           echo "::error::$SITE/$INDEXNOW_KEY.txt not serving the key"; exit 1
       - name: Submit sitemap URLs
         run: |
-          curl -fsS "$SITE/sitemap.xml" | grep -o '<loc>[^<]*</loc>' | sed -e 's/<loc>//' -e 's#</loc>##' > urls.txt
+          # One <url> a line; flats carry <lastmod>, other pages don't.
+          curl -fsS "$SITE/sitemap.xml" | tr -d '\n' | sed 's#</url>#</url>\n#g' > entries.txt
+          since=$(date -u -d '2 days ago' +%Y-%m-%d)
+          awk -v since="$since" '
+            match($0, /<loc>[^<]*/) { loc = substr($0, RSTART + 5, RLENGTH - 5) }
+            !/<loc>/ { next }
+            match($0, /<lastmod>[^<]*/) { if (substr($0, RSTART + 9, 10) < since) next }
+            { print loc }' entries.txt > urls.txt
           echo "$(wc -l < urls.txt) URLs"
           jq -Rn --arg host "${SITE#https://}" --arg key "$INDEXNOW_KEY" --arg loc "$SITE/$INDEXNOW_KEY.txt" \
             '{host: $host, key: $key, keyLocation: $loc, urlList: [inputs | select(length > 0)][:10000]}' < urls.txt > body.json
