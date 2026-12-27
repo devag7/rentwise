@@ -11,6 +11,8 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 export interface ScrapedListing {
     external_id: string;
     area_name: string;
+    /** The source filed the listing under this neighbourhood itself: use it as it is. */
+    area_exact?: boolean;
     address: string;
     property_type: string; // '1RK' | '1BHK' | '2BHK' | ... — required, never defaulted
     rent: number;
@@ -25,6 +27,27 @@ export interface ScrapedListing {
     google_maps_link: string;
     latitude: number | null;
     longitude: number | null;
+    /** Phase 22 columns; written only when the database has them. */
+    extra?: ListingExtra;
+}
+
+/** Details renters ask about first. Unknown stays null. */
+export interface ListingExtra {
+    society: string | null;
+    maintenance: number | null;
+    maintenance_included: boolean | null;
+    floor: number | null;
+    total_floors: number | null;
+    balconies: number | null;
+    parking_for: string | null;
+    tenants: string[] | null;
+    pets_allowed: boolean | null;
+    nonveg_allowed: boolean | null;
+    gated: boolean | null;
+    negotiable: boolean | null;
+    available_from: string | null;
+    posted_at: string | null;
+    amenities: string[] | null;
 }
 
 export interface UpsertResult {
@@ -154,6 +177,13 @@ export class AreaIndex {
         return titleCase(locality.trim().replace(/\s+/g, ' '));
     }
 
+    /** The name to file an exact neighbourhood under (known spelling, else tidied). */
+    exact(name: string): string | null {
+        if (CITY_NAMES.has(norm(name))) return null;
+        const id = this.get(name);
+        return id != null ? this.nameOf(id) : titleCase(name.trim().replace(/\s+/g, ' '));
+    }
+
     nameOf(id: number): string | null {
         return this.names.get(id) ?? null;
     }
@@ -186,10 +216,38 @@ function chunk<T>(arr: T[], size: number): T[][] {
     return out;
 }
 
+/** True once phase 22 has added the detail columns. Merging deploys this code before anyone runs the migration. */
+async function hasDetailColumns(sb: SupabaseClient): Promise<boolean> {
+    const { error } = await sb.from('properties').select('society, posted_at').limit(1);
+    return !error;
+}
+
+/** Columns compared before an update, so an unchanged listing costs no row rewrite of its own. */
+const COMPARED = [
+    'rent', 'address', 'property_type', 'size', 'bathrooms', 'parking', 'furnishing_status', 'deposit',
+    'description', 'source_url', 'image_url', 'latitude', 'longitude',
+];
+const DETAILS = [
+    'society', 'maintenance', 'maintenance_included', 'floor', 'total_floors', 'balconies', 'parking_for', 'tenants',
+    'pets_allowed', 'nonveg_allowed', 'gated', 'negotiable', 'available_from', 'posted_at', 'amenities',
+];
+
+const same = (a: unknown, b: unknown): boolean => {
+    if (a === b) return true;
+    if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((v, i) => v === b[i]);
+    // Timestamps come back as "2026-12-24T00:00:00+00:00" for an ISO string with ".000Z".
+    if (typeof a === 'string' && typeof b === 'string' && /^\d{4}-\d\d-\d\dT/.test(b)) return Date.parse(a) === Date.parse(b);
+    return false;
+};
+
+/** Drops nulls, so a page that omits a detail never wipes one we already have. */
+const known = (o: object): Record<string, unknown> =>
+    Object.fromEntries(Object.entries(o).filter(([, v]) => v != null));
+
 /**
  * Upsert scraped listings by external_id.
- * - Existing rows: refresh rent / image / deposit / coords (when scraped),
- *   scraped_at, last_seen_at = now, is_active = true; clear contact fields.
+ * - Existing rows: last_seen_at = now, is_active = true, plus whatever changed
+ *   (scraped_at moves only then); contact fields stay empty.
  * - New rows: full insert with last_seen_at = now, is_active = true.
  * external_id is not assumed to be UNIQUE in the DB, so this does a lookup
  * instead of ON CONFLICT.
@@ -213,16 +271,21 @@ export async function upsertListings(
     // (street addresses with no known locality inside) instead of creating junk areas.
     for (const r of rows) {
         // The scrapers put the street address in `description` and the listing title in `address`.
-        const resolved = areas.resolve(r.area_name, r.description, r.address, r.latitude, r.longitude);
+        const resolved = (r.area_exact ? areas.exact(r.area_name) : null) ?? areas.resolve(r.area_name, r.description, r.address, r.latitude, r.longitude);
         r.area_name = resolved ?? '';
     }
     await areas.ensure(rows.map((r) => r.area_name).filter(Boolean));
 
-    const existing = new Set<string>();
+    const details = rows.some((r) => r.extra) && await hasDetailColumns(sb);
+    const extra = (l: ScrapedListing) => (details && l.extra ? known(l.extra) : {});
+
+    type Row = { external_id: string; is_active: boolean } & Record<string, unknown>;
+    const existing = new Map<string, Row>();
+    const columns = ['external_id', 'is_active', 'area_id', ...COMPARED, ...(details ? DETAILS : [])].join(', ');
     for (const ids of chunk(rows.map((r) => r.external_id), 150)) {
-        const { data, error } = await sb.from('properties').select('external_id').in('external_id', ids);
+        const { data, error } = await sb.from('properties').select(columns).in('external_id', ids);
         if (error) throw new Error(`properties lookup failed: ${error.message}`);
-        for (const d of (data ?? []) as Array<{ external_id: string }>) existing.add(d.external_id);
+        for (const d of (data ?? []) as unknown as Row[]) existing.set(d.external_id, d);
     }
 
     const toInsert: Record<string, unknown>[] = [];
@@ -261,6 +324,7 @@ export async function upsertListings(
             landlord_id: null,
             last_seen_at: now,
             is_active: true,
+            ...extra(l),
         });
     }
 
@@ -280,29 +344,43 @@ export async function upsertListings(
         }
     }
 
-    for (const batch of chunk(toUpdate, 10)) {
-        await Promise.all(batch.map(async (l) => {
-            // Re-file under the canonical area on every scrape (self-heals old rows).
-            const areaId = areas.get(l.area_name);
-            const patch: Record<string, unknown> = {
-                rent: l.rent,
-                scraped_at: now,
-                last_seen_at: now,
-                is_active: true,
-                contact_name: null,
-                contact_phone: null,
-            };
-            if (areaId) patch.area_id = areaId;
-            if (l.image_url) patch.image_url = l.image_url;
-            if (l.deposit != null) patch.deposit = l.deposit;
-            if (l.latitude != null && l.longitude != null) {
-                patch.latitude = l.latitude;
-                patch.longitude = l.longitude;
-            }
-            const { error } = await sb.from('properties').update(patch).eq('external_id', l.external_id);
+    // Most listings are unchanged from one read to the next: one statement marks
+    // them all as seen, and only real changes are written one by one.
+    const unchanged: string[] = [];
+    const changed: Array<{ id: string; patch: Record<string, unknown> }> = [];
+    for (const l of toUpdate) {
+        const row = existing.get(l.external_id)!;
+        const next: Record<string, unknown> = {
+            ...known({
+                // Re-file under the canonical area on every read (self-heals old rows).
+                area_id: areas.get(l.area_name), rent: l.rent, address: l.address, property_type: l.property_type,
+                size: l.size, bathrooms: l.bathrooms, parking: l.parking, furnishing_status: l.furnishing_status,
+                deposit: l.deposit, description: l.description,
+                // The page address holds the rent, so it changes with it; the old one still opens.
+                source_url: l.source_url || null, image_url: l.image_url || null,
+                latitude: l.latitude, longitude: l.longitude,
+            }),
+            ...extra(l),
+        };
+        const patch = Object.fromEntries(Object.entries(next).filter(([k, v]) => !same(row[k], v)));
+        if (Object.keys(patch).length) changed.push({ id: l.external_id, patch });
+        else unchanged.push(l.external_id);
+    }
+    for (const ids of chunk(unchanged, 150)) {
+        const { error } = await sb.from('properties').update({ last_seen_at: now, is_active: true }).in('external_id', ids);
+        if (error) {
+            result.skipped += ids.length;
+            console.warn(`[upsert] mark seen: ${error.message}`);
+        } else result.updated += ids.length;
+    }
+    for (const batch of chunk(changed, 10)) {
+        await Promise.all(batch.map(async ({ id, patch }) => {
+            const { error } = await sb.from('properties')
+                .update({ ...patch, scraped_at: now, last_seen_at: now, is_active: true, contact_name: null, contact_phone: null })
+                .eq('external_id', id);
             if (error) {
                 result.skipped++;
-                console.warn(`[upsert] update ${l.external_id}: ${error.message}`);
+                console.warn(`[upsert] update ${id}: ${error.message}`);
             } else result.updated++;
         }));
     }
