@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { createClient } from '@/utils/supabase/client';
 import toast from 'react-hot-toast';
 import { track } from '@/utils/analytics';
+import EmailLink from '../EmailLink';
 
 export default function LoginLandlord() {
     const [email, setEmail] = useState('');
@@ -108,6 +109,7 @@ export default function LoginLandlord() {
                             {isLoading ? 'Signing in…' : 'Sign in'}
                         </button>
                     </form>
+                    <EmailLink email={email} />
                 </div>
 
                 <div className="mt-6 space-y-2 text-center text-callout text-label-2">
