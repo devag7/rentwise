@@ -25,7 +25,7 @@ const GROUPS = [
     {
         title: 'Owners',
         links: [
-            { href: '/register/landlord', label: 'List your flat' },
+            { href: '/list-your-flat', label: 'List your flat' },
             { href: '/login/landlord', label: 'Owner sign in' },
             { href: 'mailto:rentwise@devshipit.com', label: 'Contact' },
         ],

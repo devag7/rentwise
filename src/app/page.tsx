@@ -121,7 +121,7 @@ export default async function Home() {
               <h2 id="owner-heading" className="text-title-2">Have a flat to let?</h2>
               <p className="mt-1.5 max-w-lg text-label-2">List it free. Tenants write to you directly, and nobody takes a month&apos;s rent as brokerage.</p>
             </div>
-            <Link href="/register/landlord" className="btn btn-primary btn-lg shrink-0">List your flat</Link>
+            <Link href="/list-your-flat" className="btn btn-primary btn-lg shrink-0">List your flat</Link>
           </div>
         </Container>
       </section>

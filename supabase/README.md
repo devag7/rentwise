@@ -9,6 +9,7 @@ old Docker cron as a fallback.
 | `sync-nobroker` | pg_cron 06:00 / 18:00 IST | service role | Apify `thirdwatch~nobroker-scraper` → `properties` |
 | `sync-magicbricks` | pg_cron 06:15 IST | service role | Apify `thirdwatch~magicbricks-scraper` → `properties` (60 listings/run, 4 of 16 localities per day) |
 | `send-alerts` | pg_cron 09:00 IST | service role | One Resend email per watcher address with new matching listings |
+| `review-notice` | database, on a new owner post; pg_cron 09:30 IST while any wait | service role | One mail to the site admins: flats to approve at `/review` |
 | `check-rent` | browser (`supabase.functions.invoke`) | none (`verify_jwt = false`) | "Is this rent fair?" verdict from `market_stats` |
 
 ## Deploy
@@ -23,7 +24,7 @@ supabase secrets set APIFY_API_TOKEN=... RESEND_API_KEY=... \
 supabase secrets set APIFY_API_TOKEN_BACKUP=...
 # optional: LLM fallback for parsing free text in check-rent
 supabase secrets set ANTHROPIC_API_KEY=...
-supabase functions deploy sync-nobroker sync-magicbricks send-alerts check-rent
+supabase functions deploy sync-nobroker sync-magicbricks send-alerts review-notice check-rent
 ```
 
 `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are injected automatically.
@@ -36,6 +37,9 @@ Then in the Supabase SQL editor:
    `db/migrations/supabase_migration_phase16_schedules.sql` and run it.
 4. Run `db/migrations/supabase_migration_phase19_magicbricks_apify.sql`
    (MagicBricks once a day via Apify).
+5. Run `db/migrations/supabase_migration_phase23_owner_review.sql`, then add the
+   admins to `public.site_admins`. Flats owners post stay hidden until one of
+   them approves at `/review`.
 
 ## Email
 
