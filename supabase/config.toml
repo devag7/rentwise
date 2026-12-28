@@ -7,6 +7,9 @@ verify_jwt = false
 [functions.sign-in-link]
 verify_jwt = false
 
+[functions.sign-up]
+verify_jwt = false
+
 # Called by pg_cron (public.invoke_edge_function) with the x-cron-secret
 # header; the functions check CRON_SECRET / the service role key themselves.
 [functions.sync-nobroker]

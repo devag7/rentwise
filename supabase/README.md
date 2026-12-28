@@ -11,6 +11,7 @@ old Docker cron as a fallback.
 | `send-alerts` | pg_cron 09:00 IST | service role | One Resend email per watcher address with new matching listings |
 | `review-notice` | database, on a new owner post; pg_cron 09:30 IST while any wait | service role | One mail to the site admins: flats to approve at `/review` |
 | `sign-in-link` | browser, "Email me a sign-in link" | nobody (anon) | Mails a one-time sign-in link, only to an address that has an account |
+| `sign-up` | browser, the sign-up forms | nobody (anon) | Opens an account and mails the link that confirms it. Supabase's own mailer only reaches the project's team |
 | `check-rent` | browser (`supabase.functions.invoke`) | none (`verify_jwt = false`) | "Is this rent fair?" verdict from `market_stats` |
 
 ## Deploy
@@ -25,7 +26,7 @@ supabase secrets set APIFY_API_TOKEN=... RESEND_API_KEY=... \
 supabase secrets set APIFY_API_TOKEN_BACKUP=...
 # optional: LLM fallback for parsing free text in check-rent
 supabase secrets set ANTHROPIC_API_KEY=...
-supabase functions deploy sync-nobroker sync-magicbricks send-alerts review-notice sign-in-link check-rent
+supabase functions deploy sync-nobroker sync-magicbricks send-alerts review-notice sign-in-link sign-up check-rent
 ```
 
 `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are injected automatically.

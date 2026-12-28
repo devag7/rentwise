@@ -9,6 +9,8 @@ import { getClient, mayHaveSession } from '@/utils/supabase/lazy';
 import { formatINR, marketKey, type MarketStatsMap } from '@/utils/market';
 import { FURNISHING, SIZES } from '@/utils/flatFilters';
 import { track } from '@/utils/analytics';
+import { signUp } from '@/utils/signUp';
+import CheckEmail from '@/components/CheckEmail';
 import { clearDraft, loadDraft, saveDraft, shrink } from './draft';
 
 const MAX_PHOTOS = 10;
@@ -297,18 +299,12 @@ function Account() {
         e.preventDefault();
         setBusy(true);
         try {
-            const auth = (await getClient()).auth;
             if (isNew) {
-                const { data, error } = await auth.signUp({
-                    email, password,
-                    options: { data: { username: email.split('@')[0], role: 'landlord' }, emailRedirectTo: `${window.location.origin}/list-your-flat` },
-                });
-                if (error) throw error;
-                if (data.user?.identities?.length === 0) { setIsNew(false); toast.error('You already have an account with this email. Sign in instead.'); return; }
-                track('signup', { role: 'landlord' });
-                if (!data.session) { setSent(true); return; }
+                await signUp({ email, password, role: 'landlord', then: 'post' });
+                setSent(true);
+                return;
             } else {
-                const { error } = await auth.signInWithPassword({ email, password });
+                const { error } = await (await getClient()).auth.signInWithPassword({ email, password });
                 if (error) throw error;
                 track('login', { role: 'landlord' });
             }
@@ -316,15 +312,14 @@ function Account() {
             window.location.reload();
         } catch (err) {
             const status = (err as { status?: number }).status;
-            toast.error(status === 429 ? 'Too many tries. Wait a few minutes and try again.' : isNew ? 'That account could not be made. Check the email and password.' : 'Incorrect email or password.');
+            toast.error(isNew ? (err as Error).message : status === 429 ? 'Too many tries. Wait a few minutes and try again.' : 'Incorrect email or password.');
         } finally { setBusy(false); }
     };
 
     if (sent) {
         return (
-            <div className="card p-6" role="status">
-                <h2 className="text-title-3">Check your email</h2>
-                <p className="mt-2 text-label-2">Open the link we sent to {email} on this phone or computer, then come back to this page. Your flat is saved here, ready to post.</p>
+            <div className="card p-6">
+                <CheckEmail email={email}>Open it on this phone or computer. Your flat is saved here, ready to post.</CheckEmail>
             </div>
         );
     }
