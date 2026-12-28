@@ -10,22 +10,25 @@ import { track } from '@/utils/analytics';
  * mail apps open links to scan them, and that would use the link up.
  */
 export default function UseLink() {
-    const token = useRef('');
+    const link = useRef({ token: '', isNew: false, then: '/dashboard' });
     const [state, setState] = useState<'ready' | 'busy' | 'failed'>('ready');
 
     useEffect(() => {
         if (!window.location.hash) return;
-        token.current = window.location.hash.slice(1);
+        // Token, then what kind it is, then where the person was: "abc", "abc.signup", "abc.signup.post".
+        const [token, type, then] = window.location.hash.slice(1).split('.');
+        link.current = { token, isNew: type === 'signup', then: then === 'post' ? '/list-your-flat' : '/dashboard' };
         window.history.replaceState(null, '', window.location.pathname);
     }, []);
 
     const signIn = async () => {
-        if (!token.current) { setState('failed'); return; }
+        const { token, isNew, then } = link.current;
+        if (!token) { setState('failed'); return; }
         setState('busy');
-        const { error } = await (await getClient()).auth.verifyOtp({ token_hash: token.current, type: 'recovery' }).catch((error) => ({ error }));
+        const { error } = await (await getClient()).auth.verifyOtp({ token_hash: token, type: isNew ? 'signup' : 'recovery' }).catch((error) => ({ error }));
         if (error) { setState('failed'); return; }
         track('login', { method: 'link' });
-        window.location.replace('/dashboard');
+        window.location.replace(then);
     };
 
     if (state === 'failed') {
