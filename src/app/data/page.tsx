@@ -6,12 +6,11 @@ import Container from '@/components/ui/Container';
 export const revalidate = 3600;
 
 const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://rentwise.devshipit.com';
-const LICENSE = 'https://creativecommons.org/licenses/by/4.0/';
 
 export const metadata: Metadata = {
-    title: 'Open data: Bangalore rent index and rent history (CSV, CC BY 4.0)',
+    title: 'Bangalore rent index and rent history (CSV)',
     description:
-        'Download median rent by area and BHK for Bangalore, plus daily history, as CSV under CC BY 4.0. Aggregates of real active listings only, no individual listings or personal data.',
+        'Download median rent by area and BHK for Bangalore, plus daily history, as CSV. Aggregates of real active listings only, no individual listings or personal data.',
     alternates: { canonical: '/data' },
 };
 
@@ -66,7 +65,6 @@ export default async function DataPage() {
         description:
             'Median, 25th and 75th percentile monthly asking rent by area and configuration (1BHK/2BHK/3BHK, etc.) in Bengaluru, computed from active rental listings with at least 3 comparables, plus a daily history of the same statistics.',
         url: `${BASE_URL}/data`,
-        license: LICENSE,
         isAccessibleForFree: true,
         creator: { '@type': 'Organization', name: 'RentWise', url: BASE_URL },
         spatialCoverage: { '@type': 'Place', name: 'Bengaluru, Karnataka, India' },
@@ -85,11 +83,11 @@ export default async function DataPage() {
         <div className="pt-22 pb-24 sm:pt-26 sm:pb-32">
             <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
             <Container narrow>
-                <p className="text-eyebrow mb-3">Open data</p>
-                <h1 className="text-title-1 text-balance">Bangalore rent data, free to use.</h1>
+                <p className="text-eyebrow mb-3">Rent data</p>
+                <h1 className="text-title-1 text-balance">The numbers behind the rent index.</h1>
                 <p className="mt-4 text-lead text-label-2">
-                    The numbers behind the RentWise rent index, as plain CSV. Use them in research, journalism, apps or spreadsheets,
-                    just credit <span className="font-semibold text-label">RentWise</span> with a link back.
+                    The usual rent for each area and size in Bangalore, and its daily history, as plain CSV. If you quote a figure,
+                    name <span className="font-semibold text-label">RentWise</span> and link back.
                 </p>
 
                 {!available && (
@@ -154,15 +152,6 @@ export default async function DataPage() {
                     <h2 className="text-title-2">What’s not in it</h2>
                     <p className="mt-4 text-label-2">
                         Aggregates only. The files contain <strong className="font-semibold text-label">no individual listings, addresses, contact details or any personal data</strong>.
-                    </p>
-                </section>
-
-                <section className="mt-12">
-                    <h2 className="text-title-2">License</h2>
-                    <p className="mt-4 text-label-2">
-                        Released under{' '}
-                        <a href={LICENSE} className="link" rel="license">Creative Commons Attribution 4.0 (CC BY 4.0)</a>.
-                        Credit: “Source: RentWise Bangalore Rent Index ({BASE_URL.replace(/^https?:\/\//, '')})”.
                     </p>
                 </section>
 

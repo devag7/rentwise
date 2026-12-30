@@ -6,7 +6,7 @@ https://rentwise.devshipit.com/insights or the SQL at the bottom; only quote
 markets with 10+ listings.
 
 Rules for every post: asking rents only (not paid rents), say how many listings,
-no claims the data can't back, link the open data.
+no claims the data can't back, link the rent data.
 
 ---
 
@@ -14,7 +14,7 @@ no claims the data can't back, link the open data.
 
 **Title** (≤ 80 chars):
 
-> Show HN: RentWise – Bangalore rent medians from live listings, open data
+> Show HN: RentWise – Bangalore rent medians from live listings, open source
 
 **Text:**
 
@@ -36,7 +36,7 @@ no claims the data can't back, link the open data.
 > RLS, pg_cron + Edge Functions for the scrapers and alert emails). No fake data:
 > unknown fields stay empty, no default BHK or size, no scraped phone numbers.
 >
-> Aggregates are CC-BY at /data. Code is MIT: https://github.com/devag7/rentwise
+> The figures are at /data. Code is MIT: https://github.com/devag7/rentwise
 >
 > Limitations: asking rents, not paid rents (there's an anonymous "what do you pay"
 > form to fix that over time); some areas have only a handful of listings.
@@ -89,7 +89,7 @@ requested localities to `BANGALORE_LOCALITIES` in both sync functions.
 3. 1BHK: Indiranagar ₹20,000 vs Electronic City ₹12,000.
 4. Typical deposit on these listings: 4 months' rent.
 5. Got a listing? Paste the link → it tells you how it compares with live comps, and refuses to guess when there aren't enough. rentwise.devshipit.com/check
-6. Open data (CC-BY) + MIT code: rentwise.devshipit.com/data · github.com/devag7/rentwise
+6. Rent data as CSV + MIT code: rentwise.devshipit.com/data · github.com/devag7/rentwise
 
 Attach the area link cards (they preview with the real medians), e.g.
 `https://rentwise.devshipit.com/bangalore/rent/indiranagar`.

@@ -200,7 +200,7 @@ export default async function AreaRentPage({ params }: { params: Params }) {
                     Median is the middle asking rent of live listings in {area.name} for that size. Markets with fewer than 3 comparables are not published.
                 </p>
                 <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-footnote">
-                    <Link href="/data" className="link link-chevron">Open data and methodology</Link>
+                    <Link href="/data" className="link link-chevron">How the figures are made</Link>
                     <Link href="/bangalore/rent" className="link link-chevron">All areas</Link>
                 </div>
             </Container>

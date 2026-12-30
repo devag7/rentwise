@@ -18,7 +18,7 @@ const GROUPS = [
         title: 'Data',
         links: [
             { href: '/insights', label: 'Rent index' },
-            { href: '/data', label: 'Open data' },
+            { href: '/data', label: 'Rent data' },
             { href: 'https://github.com/devag7/rentwise', label: 'Source code' },
         ],
     },
@@ -42,7 +42,7 @@ export default function Footer() {
                         A price is only judged when at least three similar flats can be compared.
                     </p>
                     <p className="mt-6 text-footnote">
-                        Data CC BY 4.0, code MIT. Built by{' '}
+                        Built by{' '}
                         <a href="https://devshipit.com" className="link">Dev Agarwalla at DevShipIt</a>
                     </p>
                 </div>

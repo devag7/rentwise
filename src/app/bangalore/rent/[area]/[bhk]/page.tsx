@@ -238,7 +238,7 @@ export default async function BhkRentPage({ params }: { params: Params }) {
                     “Actually paid” comes from anonymous tenant reports, shown only once there are 3 or more.
                 </p>
                 <div className="mt-3 text-footnote">
-                    <Link href="/data" className="link link-chevron">Open data and methodology</Link>
+                    <Link href="/data" className="link link-chevron">How the figures are made</Link>
                 </div>
             </Container>
         </div>
