@@ -10,6 +10,7 @@ const GROUPS = [
         title: 'Renting',
         links: [
             { href: '/check', label: 'Check a rent' },
+            { href: '/my-rent', label: 'What do you pay?' },
             { href: '/properties', label: 'Browse flats' },
             { href: '/bangalore/rent', label: 'Rent by area' },
         ],

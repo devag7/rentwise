@@ -114,6 +114,18 @@ export default async function Home() {
         </Container>
       </section>
 
+      <section className="pb-16 sm:pb-20" aria-labelledby="mine-heading">
+        <Container>
+          <div className="flex flex-col items-start gap-6 border-t border-separator pt-12 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 id="mine-heading" className="text-title-2">What do you pay?</h2>
+              <p className="mt-1.5 max-w-lg text-label-2">Add your area, flat size and rent. You get back a card that shows how it compares with other renters. No login.</p>
+            </div>
+            <Link href="/my-rent" className="btn btn-secondary btn-lg shrink-0">Compare my rent</Link>
+          </div>
+        </Container>
+      </section>
+
       <section className="pb-20 sm:pb-28" aria-labelledby="owner-heading">
         <Container>
           <div className="flex flex-col items-start gap-6 rounded-[var(--radius-panel)] bg-surface-2 p-6 sm:flex-row sm:items-center sm:justify-between sm:p-10">

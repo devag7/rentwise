@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { createPublicClient } from '@/utils/supabase/public';
 import { getMarketStats, marketKey, BHK_TYPES, formatINR, areaSlug, getActiveListingCount } from '@/utils/market';
 import { getAreas } from '@/utils/listings';
-import PaidRentForm from '@/components/PaidRentForm';
+import { MIN_RENTERS } from '@/utils/renterRents';
 import Container from '@/components/ui/Container';
 
 export const metadata = {
@@ -113,12 +113,16 @@ export default async function Insights() {
 
                 <p className="mt-4 max-w-3xl text-footnote text-label-2">
                     Median is the middle asking rent of active listings for that area and BHK; the small number beside it is how many listings it comes from.
-                    Markets with fewer than 3 listings are hidden. *Paid is the median of anonymous tenant reports, shown once 3 or more exist.
+                    Markets with fewer than 3 listings are hidden. *Paid is the middle of the rents that renters gave us themselves, shown once {MIN_RENTERS} renters have.
                 </p>
 
-                <div className="mt-16">
-                    <PaidRentForm areas={areas} />
-                </div>
+                <section className="mt-16 flex flex-col items-start gap-5 rounded-[var(--radius-panel)] bg-surface-2 p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">
+                    <div>
+                        <h2 className="text-title-3">What do you pay?</h2>
+                        <p className="mt-1.5 max-w-lg text-label-2">These are the rents owners ask. Add the one you pay and see how it compares with other renters.</p>
+                    </div>
+                    <Link href="/my-rent" className="btn btn-secondary shrink-0">Add my rent</Link>
+                </section>
 
                 <div className="mt-12 flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:gap-6">
                     <Link href="/check" className="btn btn-primary">Check a specific rent</Link>

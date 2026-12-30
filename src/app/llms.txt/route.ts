@@ -39,6 +39,7 @@ ${areaLines.join('\n')}
 ${CITY_SEARCHES.map((s) => `- [${s.title}](${BASE_URL}/bangalore/${s.slug})`).join('\n')}
 - [Rent by area](${BASE_URL}/bangalore/rent): one page for each area, and one for each size in it, such as ${BASE_URL}/bangalore/rent/hsr-layout/${bhkSlug('2BHK')}
 - [Rent checker](${BASE_URL}/check): type "2BHK HSR 42k" or paste a listing link to see the usual rent for it
+- [What do you pay?](${BASE_URL}/my-rent): renters add their own rent, without a login, and see how it compares with other renters
 - [Bangalore Rent Index](${BASE_URL}/insights): every area and size in one table
 - [Open data](${BASE_URL}/data): method, and CSV files of the [current figures](${BASE_URL}/data/rent-index.csv) and [daily history](${BASE_URL}/data/rent-history.csv)
 
@@ -46,6 +47,7 @@ ${CITY_SEARCHES.map((s) => `- [${s.title}](${BASE_URL}/bangalore/${s.slug})`).jo
 
 - Rents are what owners ask on live NoBroker listings and on flats listed directly on RentWise. They are asking rents, not agreed ones.
 - The usual rent is the median for one size in one area. It is given only when at least three flats can be compared.
+- Rents that renters give are kept apart from listings and named only from five renters up.
 - Listing details are shown as the owner gave them. What a listing leaves out is shown as not given.
 - The rent index and its history are free to reuse under CC BY 4.0. Cite "RentWise Bangalore Rent Index" and link ${BASE_URL}/insights.
 

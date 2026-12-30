@@ -113,6 +113,15 @@ test.describe('RentWise Userflow Tests', () => {
         expect(await csv.text()).toContain('median_rent_inr');
     });
 
+    test('Renters can open the rent form without a login', async ({ page, request }) => {
+        await page.goto('/my-rent');
+        await expect(page.getByLabel('Area')).toBeVisible();
+        await page.getByRole('button', { name: 'Compare my rent' }).click();
+        await expect(page.getByText('Choose your area.')).toBeVisible(); // sends nothing
+        const card = await request.get('/my-rent/og');
+        expect(card.headers()['content-type']).toContain('image/png');
+    });
+
     test('Area rent pages index renders', async ({ page }) => {
         await page.goto('/bangalore/rent');
         await expect(page.locator('h1')).toBeVisible();

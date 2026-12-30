@@ -66,7 +66,7 @@ export interface PaidStat {
     count: number;
 }
 
-/** Crowdsourced "actually paid" aggregates (k ≥ 3 enforced by the view). Empty if the view is missing. */
+/** Crowdsourced "actually paid" aggregates (5 or more, enforced by the view). Empty if the view is missing. */
 export const getPaidStats = cache(async (areaId: number): Promise<Partial<Record<string, PaidStat>>> => {
     const { data, error } = await createPublicClient()
         .from('paid_rent_stats')
