@@ -1,6 +1,6 @@
 # RentWise — know what a Bangalore flat is worth
 
-**Live:** https://rentwise.devshipit.com · **Open data:** [/data](https://rentwise.devshipit.com/data) (CC BY 4.0)
+**Live:** https://rentwise.devshipit.com · **Rent data:** [/data](https://rentwise.devshipit.com/data)
 
 ⭐ If RentWise helped you check a rent, [star the repo](https://github.com/devag7/rentwise) so other Bangalore tenants can find it, and [follow @devag7](https://github.com/devag7) for new tools.
 
@@ -47,4 +47,4 @@ Scraped listings store facts only (rent, BHK, area, size, deposit, date, link to
 
 ## License
 
-Code: MIT. Rent index data: CC BY 4.0 — credit "RentWise".
+Code: MIT. The licence covers the code, not the rent figures.

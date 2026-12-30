@@ -50,7 +50,6 @@ export default async function Insights() {
         name: 'Bangalore Rent Index',
         description: 'Median monthly asking rent by area and configuration in Bengaluru, computed from real rental listings.',
         url: `${BASE_URL}/insights`,
-        license: 'https://creativecommons.org/licenses/by/4.0/',
         creator: { '@type': 'Organization', name: 'RentWise' },
         spatialCoverage: { '@type': 'Place', name: 'Bengaluru, Karnataka, India' },
         distribution: [{ '@type': 'DataDownload', encodingFormat: 'text/csv', contentUrl: `${BASE_URL}/data/rent-index.csv` }],
@@ -67,7 +66,7 @@ export default async function Insights() {
                     listings across <span className="num">{totalMarkets}</span> area and BHK markets. Refreshed twice a day. No estimates.
                 </p>
                 <p className="mt-4 text-callout text-label-2">
-                    Free to reuse under CC BY 4.0. <Link href="/data" className="link link-chevron">Download the data</Link>
+                    <Link href="/data" className="link link-chevron">Download the data</Link>
                 </p>
 
                 {areaRows.length === 0 ? (
