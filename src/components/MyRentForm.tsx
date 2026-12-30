@@ -83,6 +83,7 @@ export default function MyRentForm({ areas, area: startArea, size: startSize = '
                     {areas.map((a) => <option key={a.area_id} value={a.area_id}>{a.name}</option>)}
                 </select>
                 {message('area')}
+                <p className="mt-1.5 text-footnote text-label-2">Not in the list? Pick the nearest one.</p>
             </div>
             <fieldset>
                 <legend className="field-label">Flat size</legend>

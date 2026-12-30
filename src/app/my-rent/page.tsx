@@ -3,6 +3,7 @@ import MyRentForm from '@/components/MyRentForm';
 import Container from '@/components/ui/Container';
 import { createPublicClient } from '@/utils/supabase/public';
 import { getAreas } from '@/utils/listings';
+import { rentAreas } from '@/utils/rentAreas';
 import { MIN_RENTERS, myRentQuery, readMyRent, type MyRent } from '@/utils/renterRents';
 
 const TITLE = 'What do you pay? Rents from renters in Bangalore';
@@ -29,7 +30,8 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 }
 
 export default async function MyRentPage(props: Props) {
-    const [areas, { area, size }] = await Promise.all([getAreas(createPublicClient()), fromLink(props)]);
+    const [all, { area, size }] = await Promise.all([getAreas(createPublicClient()), fromLink(props)]);
+    const areas = rentAreas(all);
     return (
         <div className="pt-22 pb-24 sm:pt-26 sm:pb-32">
             <Container narrow>
