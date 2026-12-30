@@ -5,6 +5,7 @@ import RentTrendChart from '@/components/RentTrendChart';
 import Container from '@/components/ui/Container';
 import MarketBar from '@/components/ui/MarketBar';
 import { BHK_TYPES } from '@/utils/market';
+import { MIN_RENTERS } from '@/utils/renterRents';
 import {
     BASE_URL, HISTORY_DAYS, bhkFromSlug, bhkSlug, findAreaBySlug, getAreaStats, getPaidStats,
     getAreaHistory, getAreaFlats, listingsHref, formatINR, formatDate, todayIST,
@@ -181,7 +182,7 @@ export default async function BhkRentPage({ params }: { params: Params }) {
                                     sub={`${paidStat.count} tenant reports${paidStat.deposit_months != null ? ` · deposit about ${paidStat.deposit_months} months` : ''}`}
                                 />
                             ) : (
-                                <Stat label="Actually paid" value="Too few" sub="Fewer than 3 tenant reports so far" />
+                                <Stat label="Actually paid" value="Too few" sub={`Fewer than ${MIN_RENTERS} renters have told us`} />
                             )}
                         </div>
                     </section>
@@ -235,7 +236,7 @@ export default async function BhkRentPage({ params }: { params: Params }) {
 
                 <p className="mt-10 text-footnote text-label-2">
                     Median is the middle asking rent of live {bhk} listings in {area.name}. Markets with fewer than 3 comparables are not published.
-                    “Actually paid” comes from anonymous tenant reports, shown only once there are 3 or more.
+                    “Actually paid” comes from rents that renters gave us, shown once {MIN_RENTERS} have. <Link href={`/my-rent?a=${area.area_id}&s=${bhk}`} className="link">Add yours</Link>
                 </p>
                 <div className="mt-3 text-footnote">
                     <Link href="/data" className="link link-chevron">Open data and methodology</Link>

@@ -21,7 +21,7 @@ Tokens and classes: `src/app/globals.css`. Primitives: `src/components/ui/`.
 ## Principles
 
 1. **A price never stands alone.** Next to it: what similar flats ask, in rupees ("₹4,000 below usual").
-2. **Say what isn't known.** No verdict under 3 comparable flats (`MIN_COMPS`). Missing details are named as missing, never guessed.
+2. **Say what isn't known.** No verdict under 3 comparable flats (`MIN_COMPS`), or under 5 renters for rents that renters gave (`MIN_RENTERS`). The two are never mixed. Missing details are named as missing, never guessed.
 3. **Yellow means the board or an action.** One primary button per view. Green and red are only a verdict on a price, always with words.
 4. **Flats first.** On search, chrome is one bar. No pop-ups, no login to look.
 5. **The board appears once per page at most.** It is the signature, not a pattern.
