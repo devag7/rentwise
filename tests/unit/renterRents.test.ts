@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { rentAreas } from '../../src/utils/rentAreas';
 import { MIN_RENTERS, RENT_LIMITS, compareRent, myRentQuery, readMyRent, readRent, rentProblem, shareText } from '../../src/utils/renterRents';
 
 test('reads a rent the way people type it', () => {
@@ -39,4 +40,9 @@ test('the database step has the same limits', () => {
     const sql = readFileSync('db/migrations/supabase_migration_phase25_renter_rents.sql', 'utf8');
     for (const [size, [low, high]] of Object.entries(RENT_LIMITS)) assert.ok(sql.includes(`('${size}', ${low}, ${high})`), size);
     assert.ok(sql.includes(`having count(*) >= ${MIN_RENTERS};`) && sql.includes(`when n >= ${MIN_RENTERS} then`));
+});
+
+test('offers real localities once, not shops, buildings or misspellings', () => {
+    const areas = ['Leo Tailors', 'Marathahalli', 'Marathalli', 'Marthalli', 'HSR Layout', 'Wipro Park'].map((name) => ({ name }));
+    assert.deepEqual(rentAreas(areas).map((a) => a.name), ['Marathahalli', 'HSR Layout']);
 });
