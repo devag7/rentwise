@@ -24,7 +24,7 @@ const HOUR = 3_600_000;
 const PER_HOUR = 10;
 const PER_DAY = 40;
 
-interface NewAccount { email: string; password: string; data: { username: string; role: string }; then?: 'post' }
+interface NewAccount { email: string; password: string; data: { username: string; role: string }; then?: string }
 
 async function tooMany(): Promise<boolean> {
     const now = Date.now();
@@ -79,7 +79,7 @@ Deno.serve(async (req) => {
         return json({ error: 'try again' }, 503);
     }
     // After the answer, so its timing says nothing about the address. Neither it nor the password is logged.
-    EdgeRuntime.waitUntil(signUp({ email, password, data: { username, role }, then: body?.then === 'post' ? 'post' : undefined })
+    EdgeRuntime.waitUntil(signUp({ email, password, data: { username, role }, then: ['post', 'sheet', 'leaving'].find((t) => t === body?.then) })
         .catch((e) => console.error('[sign-up]', (e as Error).message)));
     return json({ ok: true });
 });

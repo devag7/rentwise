@@ -34,8 +34,9 @@ export default function PhotoStrip({
 
     if (visible.length === 0) {
         return (
-            <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 bg-fill text-label-2">
-                <Camera size={28} aria-hidden />
+            // Short, so a list of flats without photos is still quick to read. Grows beside a card that has them.
+            <div className="flex min-h-14 w-full grow items-center justify-center gap-2 bg-fill px-4 py-3 text-label-2">
+                <Camera size={20} aria-hidden />
                 <span className="text-footnote">{noPhotoText}</span>
             </div>
         );

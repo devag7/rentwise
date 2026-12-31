@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import RentTrendChart from '@/components/RentTrendChart';
 import Container from '@/components/ui/Container';
 import MarketBar from '@/components/ui/MarketBar';
-import { BHK_TYPES } from '@/utils/market';
+import { BHK_TYPES, newestAsOf, WINDOW } from '@/utils/market';
 import {
     BASE_URL, HISTORY_DAYS, bhkSlug, findAreaBySlug, getAreaStats, getPaidStats,
     getAreaHistory, getAreaFlats, listingsHref, formatINR, formatDate, todayIST,
@@ -41,7 +41,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
         title: `Flats and houses for rent in ${area.name}, Bangalore: ${parts.slice(-2).join(', ')}`,
         description:
             `Flats to let in ${area.name} now, with photos and deposit. Usual rents there: ${parts.join(', ')}, ` +
-            `from live listings, with ranges and the trend.`,
+            `from flats ${WINDOW}, with the range and the trend.`,
         alternates: { canonical },
         openGraph: { title: `Flats and houses for rent in ${area.name}, Bangalore`, url: `${BASE_URL}${canonical}` },
     };
@@ -58,7 +58,7 @@ export default async function AreaRentPage({ params }: { params: Params }) {
         getAreaHistory(area.area_id),
         getAreaFlats(area.area_id),
     ]);
-    const asOf = formatDate(todayIST());
+    const asOf = formatDate(newestAsOf(Object.values(stats)) ?? todayIST());
     const path = `/bangalore/rent/${slug}`;
     const crumbs = [
         { name: 'Home', path: '/' },
@@ -77,19 +77,19 @@ export default async function AreaRentPage({ params }: { params: Params }) {
             q: `What is the average rent in ${area.name}, Bangalore?`,
             a: `Median asking rents in ${area.name} as of ${asOf}: ` +
                 markets.map(m => `${m.bhk} ${formatINR(m.stat.median)} (${m.stat.count} listings)`).join(', ') +
-                `. Based on active listings tracked by RentWise.`,
+                `. From flats ${WINDOW} on RentWise.`,
         });
         const ranged = markets.filter(m => m.stat.p25 != null && m.stat.p75 != null);
         if (ranged.length > 0) {
             faqs.push({
                 q: `What is the typical rent range in ${area.name}?`,
-                a: `The middle half (25th to 75th percentile) of active listings in ${area.name} ask: ` +
+                a: `The middle half (25th to 75th percentile) of listings in ${area.name} ask: ` +
                     ranged.map(m => `${m.bhk} ${formatINR(m.stat.p25!)} to ${formatINR(m.stat.p75!)}`).join(', ') + ` per month, as of ${asOf}.`,
             });
         }
         faqs.push({
-            q: `How many rental listings are there in ${area.name}?`,
-            a: `RentWise is tracking ${totalComps} active ${markets.map(m => m.bhk).join('/')} listings in ${area.name} as of ${asOf}, refreshed twice daily from multiple sources.`,
+            q: `How many flats are to let in ${area.name}?`,
+            a: `RentWise has ${found.total} to let in ${area.name} now. ${totalComps} were ${WINDOW}, which is what the usual rents come from.`,
         });
     }
     if (paidMarkets.length > 0) {
@@ -119,10 +119,10 @@ export default async function AreaRentPage({ params }: { params: Params }) {
                                     <strong className="font-semibold text-label num">{formatINR(m.stat.median)}</strong> for a {m.bhk}
                                 </span>
                             ))}
-                            , from <span className="num">{totalComps}</span> flats to let on {asOf}.
+                            , from <span className="num">{totalComps}</span> flats {WINDOW}, to {asOf}.
                         </>
                     ) : (
-                        <>No size in {area.name} has three flats to let right now, which is the least we need to give a usual rent.</>
+                        <>No size in {area.name} had three flats listed in the last 90 days, which is the least we need to give a usual rent.</>
                     )}
                 </p>
 
@@ -151,7 +151,7 @@ export default async function AreaRentPage({ params }: { params: Params }) {
                                             {s ? (
                                                 <>
                                                     <p className="mt-1 text-title-2 num">{formatINR(s.median)}</p>
-                                                    <p className="mt-1 text-footnote text-label-2 num">{s.count} live listings</p>
+                                                    <p className="mt-1 text-footnote text-label-2 num">{s.count} listings</p>
                                                     {p && (
                                                         <p className="mt-1 text-footnote text-label-2">
                                                             Tenants report paying <span className="font-semibold text-label num">{formatINR(p.median)}</span>{' '}
@@ -160,7 +160,7 @@ export default async function AreaRentPage({ params }: { params: Params }) {
                                                     )}
                                                 </>
                                             ) : (
-                                                <p className="mt-1 text-callout text-label-2">Fewer than 3 live listings, so no median yet.</p>
+                                                <p className="mt-1 text-callout text-label-2">Fewer than 3 listings, so no median yet.</p>
                                             )}
                                         </div>
                                         <div className="min-w-0">
@@ -197,7 +197,7 @@ export default async function AreaRentPage({ params }: { params: Params }) {
                 <FaqSection faqs={faqs} />
 
                 <p className="mt-10 text-footnote text-label-2">
-                    Median is the middle asking rent of live listings in {area.name} for that size. Markets with fewer than 3 comparables are not published.
+                    Median is the middle asking rent for that size in {area.name}, from flats {WINDOW}. Markets with fewer than 3 comparables are not published.
                 </p>
                 <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-footnote">
                     <Link href="/data" className="link link-chevron">How the figures are made</Link>

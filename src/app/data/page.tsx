@@ -10,7 +10,7 @@ const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://rentwise.devshipit
 export const metadata: Metadata = {
     title: 'Bangalore rent index and rent history (CSV)',
     description:
-        'Download median rent by area and BHK for Bangalore, plus daily history, as CSV. Aggregates of real active listings only, no individual listings or personal data.',
+        'Download median rent by area and BHK for Bangalore, plus daily history, as CSV. Aggregates of real listings only, no individual listings or personal data.',
     alternates: { canonical: '/data' },
 };
 
@@ -42,7 +42,7 @@ const FILES = [
         name: 'Bangalore rent index',
         path: '/data/rent-index.csv',
         file: 'bangalore-rent-index.csv',
-        description: 'Current median, 25th and 75th percentile asking rent per area and configuration, with the number of active listings behind each figure.',
+        description: 'Current median, 25th and 75th percentile asking rent per area and configuration, with the number of listings behind each figure.',
         columns: 'area, area_id, bhk, median_rent_inr, p25, p75, listings, as_of',
     },
     {
@@ -63,7 +63,7 @@ export default async function DataPage() {
         '@type': 'Dataset',
         name: 'Bangalore Rent Index (RentWise)',
         description:
-            'Median, 25th and 75th percentile monthly asking rent by area and configuration (1BHK/2BHK/3BHK, etc.) in Bengaluru, computed from active rental listings with at least 3 comparables, plus a daily history of the same statistics.',
+            'Median, 25th and 75th percentile monthly asking rent by area and configuration (1BHK/2BHK/3BHK, etc.) in Bengaluru, computed from rental listings of the last 90 days with at least 3 comparables, plus a daily history of the same statistics.',
         url: `${BASE_URL}/data`,
         isAccessibleForFree: true,
         creator: { '@type': 'Organization', name: 'RentWise', url: BASE_URL },
@@ -140,9 +140,10 @@ export default async function DataPage() {
                 <section className="mt-16">
                     <h2 className="text-title-2">How the numbers are made</h2>
                     <ul className="mt-5 list-disc space-y-2 pl-5 text-label-2 marker:text-label-3">
-                        <li>Each figure is the <strong className="font-semibold text-label">median asking rent</strong> (plus 25th and 75th percentiles) of <strong className="font-semibold text-label">active</strong> listings in one area and configuration.</li>
+                        <li>Each figure is the <strong className="font-semibold text-label">median asking rent</strong> (plus 25th and 75th percentiles) of flats <strong className="font-semibold text-label">listed in the last 90 days</strong> in one area and configuration. A flat seen more than once counts once, at its latest rent.</li>
                         <li>A market is published only when it has <strong className="font-semibold text-label">at least 3 comparable listings</strong>. Thinner markets are left out, never estimated.</li>
-                        <li>Listings come from NoBroker&apos;s public pages and landlords posting directly on RentWise, <strong className="font-semibold text-label">refreshed twice daily</strong> (06:00 and 18:00 IST). Portal listings not seen by any source for 14 days are marked inactive and drop out.</li>
+                        <li>Flats are posted on RentWise by owners, managers and tenants moving out, or found on other listing sites, each linked from its page. One that disappears from its site drops out of the search. Its rent still counts here until 90 days have passed.</li>
+                        <li>The figures are worked out again <strong className="font-semibold text-label">four times a day</strong>. The as_of column is the day the newest flat in a market was last seen.</li>
                         <li>The history file adds one snapshot per market per day, so it starts on the day snapshots began and grows from there.</li>
                         <li>These are <em>asking</em> rents, not signed-lease rents.</li>
                     </ul>

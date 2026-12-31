@@ -7,7 +7,7 @@ import { Images, X } from '@phosphor-icons/react';
  * Photos first: a strip to swipe on phones, one large and up to four small on
  * wider screens, and every photo at full size in the viewer.
  */
-export default function PhotoGallery({ photos, alt, empty }: { photos: string[]; alt: string; empty: string }) {
+export default function PhotoGallery({ photos, alt, empty, href }: { photos: string[]; alt: string; empty: string; /** Where the photos are, when they aren't here. */ href?: string }) {
     const [failed, setFailed] = useState<readonly string[]>([]);
     const [at, setAt] = useState(0);
     const viewer = useRef<HTMLDialogElement>(null);
@@ -16,7 +16,11 @@ export default function PhotoGallery({ photos, alt, empty }: { photos: string[];
     const drop = (src: string) => setFailed((f) => [...f, src]);
 
     if (visible.length === 0) {
-        return <div className="flex aspect-[16/9] w-full items-center justify-center bg-fill px-6 text-center text-callout text-label-2 sm:aspect-[4/1] sm:rounded-[var(--radius-card)]">{empty}</div>;
+        return (
+            <div className="flex min-h-28 w-full items-center justify-center bg-fill px-6 py-8 text-center text-callout text-label-2 sm:min-h-40 sm:rounded-[var(--radius-card)]">
+                {href ? <a href={href} target="_blank" rel="noopener noreferrer nofollow" className="link">{empty}</a> : empty}
+            </div>
+        );
     }
 
     const show = (i: number) => {

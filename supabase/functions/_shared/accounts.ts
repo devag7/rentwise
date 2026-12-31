@@ -49,7 +49,7 @@ export function nextMail(account: Account | null, now = Date.now()): number[] | 
  */
 export async function mailLink(
     link: { type: 'recovery'; email: string } | { type: 'signup'; email: string; password: string; data: Record<string, string> },
-    mail: { subject: string; line: string; button: string; ignore: string; then?: 'post' },
+    mail: { subject: string; line: string; button: string; ignore: string; then?: string },
 ): Promise<string> {
     const resendKey = Deno.env.get('RESEND_API_KEY');
     if (!resendKey) throw new Error('no RESEND_API_KEY');

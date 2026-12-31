@@ -8,6 +8,6 @@ export default function Image() {
     return ogCard({
         eyebrow: 'Bangalore rent index',
         title: 'Is your rent fair? Check it against real listings.',
-        sub: 'From flats to let now, checked through the day.',
+        sub: 'From what similar flats asked over the last 90 days.',
     });
 }

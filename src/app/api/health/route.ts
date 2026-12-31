@@ -3,7 +3,7 @@ import { createPublicClient, hasSupabaseEnv } from '@/utils/supabase/public';
 
 export const dynamic = 'force-dynamic';
 
-/** Syncs run every 12 hours; past this, a sync has failed at least twice in a row. */
+/** Sites are read once or twice a day; past this, all of them have failed. */
 const STALE_AFTER_HOURS = 36;
 
 /** When the newest listing was last seen by a sync. Never throws. */

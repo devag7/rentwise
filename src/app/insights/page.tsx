@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { createPublicClient } from '@/utils/supabase/public';
-import { getMarketStats, marketKey, BHK_TYPES, formatINR, areaSlug, getActiveListingCount } from '@/utils/market';
+import { getMarketStats, marketKey, BHK_TYPES, formatINR, areaSlug, WINDOW } from '@/utils/market';
 import { getAreas } from '@/utils/listings';
 import { MIN_RENTERS } from '@/utils/renterRents';
 import Container from '@/components/ui/Container';
@@ -20,10 +20,9 @@ const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://rentwise.devshipit
 export default async function Insights() {
     const supabase = createPublicClient();
 
-    const [stats, areas, totalListings, { data: paidRows }] = await Promise.all([
+    const [stats, areas, { data: paidRows }] = await Promise.all([
         getMarketStats(supabase),
         getAreas(supabase),
-        getActiveListingCount(supabase),
         supabase.from('paid_rent_stats').select('area_id, property_type, median, count'),
     ]);
 
@@ -42,6 +41,7 @@ export default async function Insights() {
         .filter(r => r.totalComps > 0)
         .sort((a, b) => (b.cells[1]?.median || 0) - (a.cells[1]?.median || 0));
 
+    const compared = Object.values(stats).reduce((n, s) => n + s.count, 0);
     const totalMarkets = Object.keys(stats).length;
 
     const jsonLd = {
@@ -62,8 +62,8 @@ export default async function Insights() {
                 <p className="text-eyebrow mb-3">Rent index</p>
                 <h1 className="text-title-1 max-w-3xl text-balance">What Bangalore actually rents for.</h1>
                 <p className="mt-4 max-w-2xl text-lead text-label-2 text-balance">
-                    Median monthly asking rent by area and size, from <span className="num">{totalListings.toLocaleString('en-IN')}</span> live
-                    listings across <span className="num">{totalMarkets}</span> area and BHK markets. Refreshed twice a day. No estimates.
+                    Median monthly asking rent by area and size, from <span className="num">{compared.toLocaleString('en-IN')}</span> flats {WINDOW},
+                    across <span className="num">{totalMarkets}</span> area and BHK markets. No estimates.
                 </p>
                 <p className="mt-4 text-callout text-label-2">
                     <Link href="/data" className="link link-chevron">Download the data</Link>
@@ -72,7 +72,7 @@ export default async function Insights() {
                 {areaRows.length === 0 ? (
                     <div className="card mt-12 px-6 py-16 text-center">
                         <p className="text-title-3">No numbers yet</p>
-                        <p className="mt-2 text-label-2">The index fills in after the next data sync. Check back in a few hours.</p>
+                        <p className="mt-2 text-label-2">The index fills in as flats are listed.</p>
                     </div>
                 ) : (
                     <div className="card mt-12 overflow-x-auto">
@@ -111,7 +111,7 @@ export default async function Insights() {
                 )}
 
                 <p className="mt-4 max-w-3xl text-footnote text-label-2">
-                    Median is the middle asking rent of active listings for that area and BHK; the small number beside it is how many listings it comes from.
+                    Median is the middle asking rent of flats {WINDOW} for that area and BHK; the small number beside it is how many listings it comes from.
                     Markets with fewer than 3 listings are hidden. *Paid is the middle of the rents that renters gave us themselves, shown once {MIN_RENTERS} renters have.
                 </p>
 

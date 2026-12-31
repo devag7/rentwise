@@ -37,11 +37,11 @@ export default function SearchBar({ areas, total }: { areas: Area[]; total: numb
     const flipSize = (s: string) =>
         set({ property_type: (f.sizes.includes(s) ? f.sizes.filter((x) => x !== s) : [...f.sizes, s]).join(',') });
     const clearAll = () => set(Object.fromEntries(
-        ['area_id', 'property_type', 'min_rent', 'max_rent', 'verdict', 'posted_within', 'source', 'furnishing_status', 'parking', 'pets', 'photos', 'ready', 'suits'].map((k) => [k, ''])
+        ['area_id', 'property_type', 'min_rent', 'max_rent', 'verdict', 'posted_within', 'source', 'furnishing_status', 'parking', 'pets', 'photos', 'ready', 'suits', 'nofee'].map((k) => [k, ''])
     ));
 
     // What the sheet holds that the bar doesn't show as chosen.
-    const more = [f.min, f.verdict === 'at' || f.verdict === 'over', f.days, f.source, f.furnishing, f.parking, f.photos, f.ready, f.pets, f.suits && f.suits !== 'bachelors']
+    const more = [f.min, f.verdict === 'at' || f.verdict === 'over', f.days, f.source, f.furnishing, f.parking, f.photos, f.ready, f.pets, f.nofee, f.suits && f.suits !== 'bachelors']
         .filter(Boolean).length;
     const any = more > 0 || !!f.area || !!f.max || f.sizes.length > 0 || !!f.verdict || !!f.suits;
 
@@ -59,7 +59,7 @@ export default function SearchBar({ areas, total }: { areas: Area[]; total: numb
                         <label className="sr-only" htmlFor="s-area">Area</label>
                         <select id="s-area" value={f.area ?? ''} onChange={(e) => set({ area_id: e.target.value })} className="field truncate pl-9 text-callout font-semibold">
                             <option value="">All Bangalore</option>
-                            {areas.map((a) => <option key={a.area_id} value={a.area_id}>{a.name} ({a.flats})</option>)}
+                            {areas.map((a) => <option key={a.area_id} value={a.area_id}>{a.flats ? `${a.name} (${a.flats})` : a.name}</option>)}
                         </select>
                     </div>
                     <div className="min-w-0 flex-1 sm:max-w-44">
@@ -128,6 +128,7 @@ export default function SearchBar({ areas, total }: { areas: Area[]; total: numb
                             <div className="flex flex-wrap gap-2">
                                 {toggle('Ready to move in', f.ready, () => flip('ready', f.ready))}
                                 {toggle('Pets allowed', f.pets, () => flip('pets', f.pets))}
+                                {toggle('No broker’s fee', f.nofee, () => flip('nofee', f.nofee))}
                                 {toggle('Parking', f.parking, () => flip('parking', f.parking))}
                                 {toggle('3 or more photos', f.photos, () => flip('photos', f.photos))}
                             </div>

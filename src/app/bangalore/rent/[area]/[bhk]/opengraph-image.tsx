@@ -17,7 +17,7 @@ export default async function Image({ params }: { params: Promise<{ area: string
         return ogCard({
             eyebrow: 'Median asking rent',
             title: `${bhk} in ${area.name}`,
-            sub: 'Not enough live listings yet to publish a median.',
+            sub: 'Not enough listings yet to publish a median.',
         });
     }
     const range = stat.p25 != null && stat.p75 != null ? `typical ${formatINR(stat.p25)} to ${formatINR(stat.p75)} · ` : '';
@@ -25,6 +25,6 @@ export default async function Image({ params }: { params: Promise<{ area: string
         eyebrow: 'Median asking rent',
         title: `${bhk} in ${area.name}, Bangalore`,
         big: `${formatINR(stat.median)}/mo`,
-        sub: `${range}${stat.count} live listings`,
+        sub: `${range}${stat.count} listings`,
     });
 }

@@ -35,7 +35,7 @@ async function runCheck(text: string): Promise<CheckResult> {
 function negotiationScript(r: CheckResult): string | null {
     if (!r.stat || !r.parsed.rent || r.verdict?.label !== 'OVER MARKET') return null;
     const target = Math.round(r.stat.median / 500) * 500;
-    return `Hi, I'm interested in the ${r.parsed.property_type} in ${r.parsed.area_name}. Comparable ${r.parsed.property_type}s there are listed around ${formatINR(r.stat.median)} (median of ${r.stat.count} live listings), so ${formatINR(r.parsed.rent)} is about ${r.verdict.percent}% above market. Would you consider ${formatINR(target)}?`;
+    return `Hi, I'm interested in the ${r.parsed.property_type} in ${r.parsed.area_name}. Comparable ${r.parsed.property_type}s there are listed around ${formatINR(r.stat.median)} (median of ${r.stat.count} listings), so ${formatINR(r.parsed.rent)} is about ${r.verdict.percent}% above market. Would you consider ${formatINR(target)}?`;
 }
 
 export default function RentChecker() {
@@ -123,7 +123,7 @@ export default function RentChecker() {
                                 count={result.stat.count}
                             />
                             <p className="mt-4 text-callout text-label-2">
-                                Compared with <span className="num">{result.stat.count}</span> live {result.parsed.property_type} listings in {result.parsed.area_name}. The square is this rent and the line is the usual one.{result.stat.p25 && result.stat.p75 ? ' Half of them ask inside the dark band.' : ''}
+                                Compared with <span className="num">{result.stat.count}</span> {result.parsed.property_type} listings in {result.parsed.area_name}. The square is this rent and the line is the usual one.{result.stat.p25 && result.stat.p75 ? ' Half of them ask inside the dark band.' : ''}
                             </p>
                         </div>
                     ) : result.stat ? (
@@ -139,7 +139,7 @@ export default function RentChecker() {
                                 count={result.stat.count}
                             />
                             <p className="mt-4 text-callout text-label-2">
-                                From <span className="num">{result.stat.count}</span> live listings. Add the rent to see how this flat compares.
+                                From <span className="num">{result.stat.count}</span> listings. Add the rent to see how this flat compares.
                             </p>
                         </div>
                     ) : null}

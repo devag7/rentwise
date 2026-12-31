@@ -6,10 +6,10 @@ import SortSelect from './SortSelect';
 import FlatsMap from './FlatsMap';
 import PropertyCard from '@/components/PropertyCard';
 import WatchArea from '@/components/WatchArea';
-import { areaSlug } from '@/utils/market';
+import { areaSlug, BHK_TYPES, formatINR, marketKey, type MarketStatsMap } from '@/utils/market';
 import { describeSearch, parseFilters } from '@/utils/flatFilters';
 import { searchFlats } from '@/utils/flats';
-import { getCachedListedAreas } from '@/utils/cachedReads';
+import { getCachedMarketStats, getSearchAreas } from '@/utils/cachedReads';
 
 type Params = { [key: string]: string | string[] | undefined };
 const reader = (params: Params) => (k: string) => { const v = params[k]; return Array.isArray(v) ? v[0] : v; };
@@ -30,12 +30,17 @@ export default async function Properties({ searchParams }: { searchParams: Promi
     const filters = parseFilters(get);
     const onMap = get('view') === 'map';
 
-    const [{ flats, total }, areas] = await Promise.all([
+    const [{ flats, total }, areas, stats] = await Promise.all([
         searchFlats(onMap ? { ...filters, page: MAP_PAGE } : filters),
-        getCachedListedAreas().catch(() => []),
+        getSearchAreas().catch(() => []),
+        getCachedMarketStats().catch((): MarketStatsMap => ({})),
     ]);
     const area = areas.find((a) => a.area_id === filters.area);
     const slug = area && areaSlug(area.name);
+    // Nothing to show: say what this would usually rent for, and where there are flats.
+    const usual = area ? BHK_TYPES.filter((t) => !filters.sizes.length || filters.sizes.includes(t)).flatMap((t) => { const m = stats[marketKey(area.area_id, t)]; return m ? [`${t} ${formatINR(m.median)}`] : []; }) : [];
+    const busiest = flats.length ? [] : areas.filter((a) => a.flats > 0 && a.area_id !== filters.area).sort((a, b) => b.flats - a.flats).slice(0, 8);
+    const narrowed = Object.keys(params).some((k) => !['view', 'sort_by', 'page', 'area_id'].includes(k));
 
     const href = (changes: Record<string, string | null>) => {
         const next = new URLSearchParams(Object.entries(params).flatMap(([k]) => { const v = get(k); return v ? [[k, v]] : []; }));
@@ -69,11 +74,24 @@ export default async function Properties({ searchParams }: { searchParams: Promi
 
                 {flats.length === 0 ? (
                     <div className="mt-6 rounded-[var(--radius-panel)] bg-surface-2 px-6 py-16 text-center">
-                        <h2 className="text-title-3">No flats match these filters</h2>
+                        <h2 className="text-title-3">{narrowed ? 'No flats match these filters' : `Nothing to let in ${area?.name ?? 'Bangalore'} right now`}</h2>
+                        {usual.length > 0 && <p className="mx-auto mt-2 max-w-md num">Usually there: {usual.join(', ')} a month.</p>}
                         <p className="mx-auto mt-2 max-w-md text-label-2">
-                            Try a higher rent or a nearby area, or leave your email below and we will write when a match is listed.
+                            {narrowed ? 'Try a higher rent or a nearby area, or leave your email below' : 'Leave your email below'} and we will write when a match is listed.
                         </p>
-                        <Link href="/properties" className="btn btn-primary mt-6">Clear filters</Link>
+                        <div className="mt-6 flex flex-wrap justify-center gap-3">
+                            {narrowed && <Link href={area ? `/properties?area_id=${area.area_id}` : '/properties'} className="btn btn-primary">Clear filters</Link>}
+                            <a href="#alerts" className={`btn ${narrowed ? 'btn-secondary' : 'btn-primary'}`}>Email me</a>
+                            <Link href="/leaving-your-flat" className="btn btn-secondary">Leaving a flat? Post it</Link>
+                        </div>
+                        {busiest.length > 0 && (
+                            <div className="mx-auto mt-8 max-w-2xl">
+                                <p className="text-callout font-semibold">Flats to let now in</p>
+                                <ul className="mt-3 flex flex-wrap justify-center gap-2">
+                                    {busiest.map((a) => <li key={a.area_id}><Link href={`/properties?area_id=${a.area_id}`} prefetch={false} className="toggle num">{a.name} ({a.flats})</Link></li>)}
+                                </ul>
+                            </div>
+                        )}
                     </div>
                 ) : onMap ? (
                     <div className="mt-5"><FlatsMap properties={flats} /></div>

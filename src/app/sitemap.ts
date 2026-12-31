@@ -17,6 +17,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         { url: `${BASE_URL}/bangalore/rent`, changeFrequency: 'daily', priority: 0.9 },
         { url: `${BASE_URL}/insights`, changeFrequency: 'daily', priority: 0.8 },
         { url: `${BASE_URL}/list-your-flat`, changeFrequency: 'monthly', priority: 0.8 },
+        { url: `${BASE_URL}/list-your-flat/sheet`, changeFrequency: 'monthly', priority: 0.7 },
+        { url: `${BASE_URL}/leaving-your-flat`, changeFrequency: 'monthly', priority: 0.7 },
         { url: `${BASE_URL}/data`, changeFrequency: 'daily', priority: 0.6 },
         ...CITY_SEARCHES.map((s) => ({ url: `${BASE_URL}/bangalore/${s.slug}`, changeFrequency: 'daily' as const, priority: 0.9 })),
     ];

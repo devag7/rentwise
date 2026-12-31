@@ -124,7 +124,10 @@ export function FlatGrid({ flats, total, moreHref, none, className }: {
         return (
             <div className={`rounded-[var(--radius-panel)] bg-surface-2 px-6 py-12 text-center ${className ?? ''}`}>
                 <p className="text-title-3">{none}</p>
-                <Link href="/properties" className="btn btn-secondary mt-5">See all flats</Link>
+                <div className="mt-5 flex flex-wrap justify-center gap-3">
+                    <Link href={`${moreHref}#alerts`} prefetch={false} className="btn btn-primary">Email me when one is listed</Link>
+                    <Link href="/properties" className="btn btn-secondary">See all flats</Link>
+                </div>
             </div>
         );
     }

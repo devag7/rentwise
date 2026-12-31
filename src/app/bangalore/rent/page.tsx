@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { createPublicClient } from '@/utils/supabase/public';
-import { getMarketStats, marketKey, BHK_TYPES, areaSlug, type MarketStat } from '@/utils/market';
+import { getMarketStats, marketKey, BHK_TYPES, areaSlug, newestAsOf, WINDOW, type MarketStat } from '@/utils/market';
 import { getAreas } from '@/utils/listings';
 import { BASE_URL, bhkSlug, formatINR, formatDate, todayIST, getCityStats, monthYearIST, type Bhk, type CityStat } from './_lib';
 import { JsonLd, Breadcrumbs, CheckCta, SectionLabel, Stat, FaqSection, breadcrumbJsonLd, faqJsonLd, type Faq } from './_ui';
@@ -24,8 +24,8 @@ export async function generateMetadata(): Promise<Metadata> {
     return {
         title: `Average rent in Bangalore, ${month}`,
         description: line
-            ? `Median asking rent in Bengaluru for ${month}: ${line}, from ${total.toLocaleString('en-IN')} live listings. Area-by-area medians and ranges, updated daily.`
-            : 'Median asking rent for every Bangalore area with enough live listings, by configuration. Built from real listings with at least 3 comparables, no estimates.',
+            ? `Median asking rent in Bengaluru for ${month}: ${line}, from ${total.toLocaleString('en-IN')} flats ${WINDOW}. Area-by-area medians and ranges, updated daily.`
+            : 'Median asking rent for every Bangalore area with enough listings, by configuration. Built from real listings with at least 3 comparables, no estimates.',
         alternates: { canonical: '/bangalore/rent' },
     };
 }
@@ -33,7 +33,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function BangaloreRentIndex() {
     const supabase = createPublicClient();
     const [stats, areas, city] = await Promise.all([getMarketStats(supabase), getAreas(supabase), getCityStats()]);
-    const asOf = formatDate(todayIST());
+    const asOf = formatDate(newestAsOf(Object.values(stats)) ?? todayIST());
     const month = monthYearIST();
 
     const rows = areas
@@ -62,11 +62,11 @@ export default async function BangaloreRentIndex() {
             q: 'What is the average rent in Bangalore?',
             a: `The median asking rent in Bangalore (Bengaluru) in ${month} is ` +
                 cityTypes.map(t => `${formatINR(city[t]!.median)} for a ${t}`).join(', ') +
-                `, from ${cityTotal.toLocaleString('en-IN')} live listings tracked by RentWise as of ${asOf}.`,
+                `, from ${cityTotal.toLocaleString('en-IN')} flats ${WINDOW} on RentWise, to ${asOf}.`,
         });
         faqs.push({
             q: 'What is the typical rent range in Bangalore?',
-            a: 'The middle half of live listings (25th to 75th percentile) ask ' +
+            a: 'The middle half of listings (25th to 75th percentile) ask ' +
                 cityTypes.map(t => `${formatINR(city[t]!.p25)} to ${formatINR(city[t]!.p75)} for a ${t}`).join(', ') +
                 ` per month, as of ${asOf}.`,
         });
@@ -74,19 +74,19 @@ export default async function BangaloreRentIndex() {
     if (showRanks) {
         faqs.push({
             q: 'Which Bangalore areas have the cheapest 2BHK rent?',
-            a: 'Among areas with at least 3 live 2BHK listings, the lowest median asking rents are in ' +
+            a: 'Among areas with at least 3 2BHK listings, the lowest median asking rents are in ' +
                 cheapest.map(r => `${r.name} (${formatINR(r.stat.median)})`).join(', ') + `, as of ${asOf}.`,
         });
         faqs.push({
             q: 'Which Bangalore areas have the highest 2BHK rent?',
-            a: 'Among areas with at least 3 live 2BHK listings, the highest median asking rents are in ' +
+            a: 'Among areas with at least 3 2BHK listings, the highest median asking rents are in ' +
                 priciest.map(r => `${r.name} (${formatINR(r.stat.median)})`).join(', ') + `, as of ${asOf}.`,
         });
     }
     faqs.push({
         q: 'How are these rents calculated?',
-        a: 'Each figure is the median asking rent of live listings on NoBroker, refreshed through the day. ' +
-            'An area and flat size gets a number only when it has at least 3 live listings; with fewer, RentWise shows "Too few listings" instead of an estimate.',
+        a: 'Each figure is the median asking rent of flats listed over the last 90 days, worked out again four times a day. ' +
+            'An area and flat size gets a number only when it has at least 3 listings; with fewer, RentWise shows "Too few listings" instead of an estimate.',
     });
 
     const crumbs = [
@@ -123,12 +123,12 @@ export default async function BangaloreRentIndex() {
                                 <span className="num font-semibold text-label">{formatINR(city[t]!.median)}</span> for a {t}
                             </span>
                         ))}
-                        , from <span className="num">{cityTotal.toLocaleString('en-IN')}</span> live listings as of {asOf}.
+                        , from <span className="num">{cityTotal.toLocaleString('en-IN')}</span> flats {WINDOW}, to {asOf}.
                         Below: the same figures for <span className="num">{rows.length}</span> {rows.length === 1 ? 'area' : 'areas'}.
                     </p>
                 ) : (
                     <p className="mt-4 max-w-2xl text-lead text-label-2 text-balance">
-                        Median asking rent for <span className="num">{rows.length}</span> {rows.length === 1 ? 'area' : 'areas'} with at least 3 live comparable listings, as of {asOf}.
+                        Median asking rent for <span className="num">{rows.length}</span> {rows.length === 1 ? 'area' : 'areas'} with at least 3 listings to compare, as of {asOf}.
                         Pick an area for ranges, trends and the cheapest flats available now.
                     </p>
                 )}

@@ -5,7 +5,7 @@ import Container from '@/components/ui/Container';
 
 const TITLE = 'Is my rent fair? Bangalore rent checker';
 const DESCRIPTION =
-    'Paste a NoBroker, MagicBricks or 99acres link or type "2BHK HSR 42k". Get the market median from real comparable listings, the verdict, and cheaper flats nearby.';
+    'Paste a NoBroker, MagicBricks or 99acres link or type "2BHK HSR 42k". Get the market median from real comparable listings, and cheaper flats nearby.';
 
 // A shared /check?q=... link previews with that check's verdict card.
 export async function generateMetadata({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }): Promise<Metadata> {
@@ -28,7 +28,7 @@ export default function CheckPage() {
                 <p className="text-eyebrow mb-3">Fair-rent checker</p>
                 <h1 className="text-title-1 text-balance">Is this rent fair?</h1>
                 <p className="mt-4 max-w-2xl text-lead text-label-2 text-balance">
-                    Paste a listing link or describe the flat. We compare it with live listings of the same size in the same area. Real numbers only, no estimates.
+                    Paste a listing link or describe the flat. We compare it with flats of the same size in the same area, listed in the last 90 days. Real numbers only, no estimates.
                 </p>
                 <div className="mt-10">
                     <Suspense>

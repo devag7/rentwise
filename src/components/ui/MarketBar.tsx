@@ -33,7 +33,7 @@ export default function MarketBar({
         `Usual rent ${formatINR(median)}`,
         p25 != null && p75 != null ? `half ask ${formatINR(p25)} to ${formatINR(p75)}` : null,
         rent != null ? `this rent ${formatINR(rent)}` : null,
-        count ? `${count} live listings` : null,
+        count ? `from ${count} listings` : null,
     ].filter(Boolean).join(', ');
 
     return (

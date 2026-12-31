@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { getClient } from '@/utils/supabase/lazy';
 import { track } from '@/utils/analytics';
 
+const THEN: Record<string, string> = { post: '/list-your-flat', sheet: '/list-your-flat/sheet', leaving: '/leaving-your-flat' };
+
 /**
  * Where the emailed link lands. It signs in on a tap and not by itself, because
  * mail apps open links to scan them, and that would use the link up.
@@ -17,7 +19,7 @@ export default function UseLink() {
         if (!window.location.hash) return;
         // Token, then what kind it is, then where the person was: "abc", "abc.signup", "abc.signup.post".
         const [token, type, then] = window.location.hash.slice(1).split('.');
-        link.current = { token, isNew: type === 'signup', then: then === 'post' ? '/list-your-flat' : '/dashboard' };
+        link.current = { token, isNew: type === 'signup', then: THEN[then] ?? '/dashboard' };
         window.history.replaceState(null, '', window.location.pathname);
     }, []);
 
