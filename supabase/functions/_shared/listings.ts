@@ -25,6 +25,8 @@ export interface ScrapedListing {
     google_maps_link: string;
     latitude: number | null;
     longitude: number | null;
+    /** Homes of this size and rent in the same building, when a source lists each one. */
+    units?: number | null;
 }
 
 export interface UpsertResult {
@@ -261,6 +263,7 @@ export async function upsertListings(
             landlord_id: null,
             last_seen_at: now,
             is_active: true,
+            ...(l.units !== undefined ? { units: l.units } : {}),
         });
     }
 
@@ -295,6 +298,7 @@ export async function upsertListings(
             if (areaId) patch.area_id = areaId;
             if (l.image_url) patch.image_url = l.image_url;
             if (l.deposit != null) patch.deposit = l.deposit;
+            if (l.units !== undefined) { patch.units = l.units; patch.size = l.size; }
             if (l.latitude != null && l.longitude != null) {
                 patch.latitude = l.latitude;
                 patch.longitude = l.longitude;
