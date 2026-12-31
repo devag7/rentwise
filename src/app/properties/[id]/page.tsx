@@ -13,8 +13,8 @@ import ShareListing from '@/components/property/ShareListing';
 import PhotoGallery from '@/components/property/PhotoGallery';
 import ReportListing from '@/components/property/ReportListing';
 import { createPublicClient, stopOnError } from '@/utils/supabase/public';
-import { areaSlug, getMarketStats, marketKey, getVerdict, formatINR } from '@/utils/market';
-import { listingPhotos, listingTitle, sourceSite, isBuildingPage, seenAgo, suitsLine } from '@/utils/display';
+import { areaSlug, getMarketStats, marketKey, getVerdict, formatINR, WINDOW } from '@/utils/market';
+import { lister, listingPhotos, listingTitle, noPhotos, siteOf, isBuildingPage, seenAgo, suitsLine } from '@/utils/display';
 import MarketBar from '@/components/ui/MarketBar';
 import { ArrowSquareOut, WarningCircle } from '@phosphor-icons/react/dist/ssr';
 import { CARD_COLUMNS, toProperty, queryActive } from '@/utils/listings';
@@ -159,8 +159,6 @@ export default async function PropertyDetails({ params }: { params: Promise<{ id
     const heading = name.endsWith(` in ${property.area_name}`)
         ? `${property.property_type} for rent in ${property.area_name}`
         : `${property.property_type} for rent, ${name}`;
-    const site = sourceSite(property.source, property.source_url);
-    const onSite = site === 'Listed by owner' ? 'the listing' : site;
     // Server Component: rendered once per revalidation, not in a render loop.
     // eslint-disable-next-line react-hooks/purity
     const now = Date.now();
@@ -169,17 +167,25 @@ export default async function PropertyDetails({ params }: { params: Promise<{ id
     // What it costs, only from what the listing gives.
     const extra = property.maintenance_included ? 0 : property.maintenance ?? null;
     const monthly = property.rent + (extra ?? 0);
+    const site = siteOf(property.source, property.source_url);
+    // From some sites RentWise takes the rent, size and area only. The rest is there, not missing.
+    const onSite = site?.name ?? 'the listing';
+    const elsewhere = site?.who ? site.name : null;
+    const none = elsewhere ? `See ${elsewhere}` : 'Not given';
     const costs: [string, string][] = [
-        ['Maintenance', property.maintenance_included ? 'Included' : extra ? formatINR(extra) : 'Not given'],
+        ['Maintenance', property.maintenance_included ? 'Included' : extra ? formatINR(extra) : none],
         ['Deposit', property.deposit
             ? `${formatINR(property.deposit)} (${Number((property.deposit / property.rent).toFixed(1))} months)`
-            : 'Not given'],
+            : none],
     ];
+    const brokerage = site?.brokerage ?? (property.listed_by === 'manager' ? 'None' : null);
+    if (brokerage) costs.push(['Brokerage', brokerage]);
 
     const free = property.available_from ? Date.parse(property.available_from) : NaN;
     const yesNo = (v: unknown, yes: string, no: string) => (v === true ? yes : v === false ? no : null);
     const flat: [string, string | null][] = [
         ['Size', property.size ? `${property.size.toLocaleString('en-IN')} sq ft` : null],
+        ['At this rent', (property.units ?? 0) > 1 ? `${property.units} flats in the building` : null],
         ['Floor', property.floor != null ? `${property.floor === 0 ? 'Ground' : property.floor}${property.total_floors ? ` of ${property.total_floors}` : ''}` : null],
         ['Furnishing', property.furnishing_status?.replace('-F', '-f') ?? null],
         ['Bathrooms', property.bathrooms ? String(property.bathrooms) : null],
@@ -194,13 +200,13 @@ export default async function PropertyDetails({ params }: { params: Promise<{ id
         ['Rent negotiable', yesNo(property.negotiable, 'Yes', 'No')],
     ];
     const given = (rows: [string, string | null][]) => rows.filter((r): r is [string, string] => !!r[1]);
-    const missing = [...flat, ...letting].filter((r) => !r[1]).map((r) => r[0].toLowerCase());
+    const missing = elsewhere ? [] : [...flat, ...letting].filter((r) => !r[1] && r[0] !== 'At this rent').map((r) => r[0].toLowerCase());
 
     const gap = verdict ? Math.abs(property.rent - verdict.median) : 0;
     // Main action: the portal listing for scraped flats, the contact card for owner listings.
     const cta = property.source === 'scraped' && property.source_url
-        ? { href: property.source_url as string, label: isBuildingPage(property.source_url) ? 'See the building' : `Contact on ${site}`, external: true }
-        : { href: '#contact', label: 'Contact owner', external: false };
+        ? { href: property.source_url as string, label: isBuildingPage(property.source_url) ? 'See the building' : `Contact on ${onSite}`, external: true }
+        : { href: '#contact', label: `Contact ${lister(property.listed_by).who}`, external: false };
 
     return (
         <div className="pb-32 pt-14 lg:pb-24">
@@ -214,7 +220,7 @@ export default async function PropertyDetails({ params }: { params: Promise<{ id
                         <li><Link href={`/bangalore/rent/${areaSlug(property.area_name)}`} className="underline-offset-4 hover:underline">{property.area_name}</Link></li>
                     </ol>
                 </nav>
-                <PhotoGallery photos={images} alt={photoAlt} empty={`No photos on ${onSite}`} />
+                <PhotoGallery photos={images} alt={photoAlt} empty={noPhotos(property.source, property.source_url)} href={elsewhere ? property.source_url : undefined} />
             </Container>
 
             <Container className="mt-5 sm:mt-7">
@@ -259,7 +265,7 @@ export default async function PropertyDetails({ params }: { params: Promise<{ id
                                 {costs.map(([k, v]) => (
                                     <div key={k} className="flex justify-between gap-4">
                                         <dt className="text-label-2">{k}</dt>
-                                        <dd className={`text-right num ${v === 'Not given' ? 'text-label-2' : 'font-semibold'}`}>{v}</dd>
+                                        <dd className={`text-right num ${v === none ? 'text-label-2' : 'font-semibold'}`}>{v}</dd>
                                     </div>
                                 ))}
                                 {property.deposit ? (
@@ -275,9 +281,10 @@ export default async function PropertyDetails({ params }: { params: Promise<{ id
                                     landlord_id={(property.landlord_id as string) || null}
                                     source={property.source}
                                     source_url={property.source_url}
+                                    listed_by={property.listed_by}
                                 />
                             </div>
-                            {seen && isActive && <p className="mt-2 text-footnote text-label-2">{seen} on {site}.</p>}
+                            {seen && isActive && <p className="mt-2 text-footnote text-label-2">{seen} on {onSite}.</p>}
                         </div>
                         {property.source !== 'scraped' && <div className="mt-5"><TourScheduler propertyId={property.property_id} landlordId={(property.landlord_id as string) || null} address={property.address} /></div>}
                     </aside>
@@ -290,7 +297,7 @@ export default async function PropertyDetails({ params }: { params: Promise<{ id
                                     <p className="mt-2 max-w-2xl text-label-2">
                                         Similar {property.property_type} flats in {property.area_name} usually ask <strong className="font-semibold text-label num">{formatINR(verdict.median)}</strong>.
                                         {' '}This one asks <strong className="font-semibold text-label num">{formatINR(property.rent)}</strong>.
-                                        {' '}Compared with {verdict.count} flats to let now.
+                                        {' '}Compared with {verdict.count} flats {WINDOW}.
                                     </p>
                                     <MarketBar className="mt-5 max-w-2xl" median={verdict.median} p25={stat?.p25 ?? null} p75={stat?.p75 ?? null} rent={property.rent} count={verdict.count} />
                                     {verdict.percent >= 75 && (
@@ -301,7 +308,7 @@ export default async function PropertyDetails({ params }: { params: Promise<{ id
                                 </>
                             ) : (
                                 <p className="mt-2 max-w-2xl text-label-2">
-                                    There are fewer than three similar flats to let in {property.area_name} now, so there is nothing fair to compare it with.
+                                    Fewer than three similar flats were listed in {property.area_name} in the last 90 days, so there is nothing fair to compare it with.
                                 </p>
                             )}
                         </section>
@@ -318,6 +325,7 @@ export default async function PropertyDetails({ params }: { params: Promise<{ id
                                     ))}
                                 </dl>
                             ))}
+                            {elsewhere && <p className="mt-5 text-callout text-label-2">Photos, floor, furnishing and the deposit are on <a href={property.source_url} target="_blank" rel="noopener noreferrer nofollow" className="link">{elsewhere}</a>.</p>}
                             {missing.length > 0 && missing.length < 11 && (
                                 <p className="mt-5 text-footnote text-label-2">Not given on {onSite}: {missing.join(', ')}.</p>
                             )}
@@ -334,7 +342,7 @@ export default async function PropertyDetails({ params }: { params: Promise<{ id
 
                         {property.source !== 'scraped' && property.description && (
                             <section aria-labelledby="about-heading">
-                                <h2 id="about-heading" className="text-title-2">From the owner</h2>
+                                <h2 id="about-heading" className="text-title-2">From the {lister(property.listed_by).who}</h2>
                                 <p className="mt-3 max-w-2xl whitespace-pre-line text-label-2">{property.description}</p>
                             </section>
                         )}

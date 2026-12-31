@@ -1,5 +1,5 @@
-import { areaSlug, BHK_TYPES, formatINR, marketKey } from '@/utils/market';
-import { getCachedListedAreas, getCachedMarketStats } from '@/utils/cachedReads';
+import { areaSlug, BHK_TYPES, formatINR, marketKey, newestAsOf, WINDOW } from '@/utils/market';
+import { getCachedMarketStats, getSearchAreas } from '@/utils/cachedReads';
 import { CITY_SEARCHES } from '@/utils/citySearches';
 import { BASE_URL, bhkSlug, formatDate, getCityStats, todayIST } from '../bangalore/rent/_lib';
 
@@ -7,8 +7,8 @@ export const revalidate = 3600;
 
 /** What RentWise is and today's figures, in plain text, for AI assistants. */
 export async function GET() {
-    const [city, stats, areas] = await Promise.all([getCityStats(), getCachedMarketStats(), getCachedListedAreas()]);
-    const asOf = formatDate(todayIST());
+    const [city, stats, areas] = await Promise.all([getCityStats(), getCachedMarketStats(), getSearchAreas()]);
+    const asOf = formatDate(newestAsOf(Object.values(stats)) ?? todayIST());
     const cityLines = BHK_TYPES.filter((t) => city[t]).map((t) =>
         `- ${t}: ${formatINR(city[t]!.median)} a month (half ask ${formatINR(city[t]!.p25)} to ${formatINR(city[t]!.p75)}, ${city[t]!.count} flats)`);
     const areaLines = areas.flatMap((a) => {
@@ -21,11 +21,11 @@ export async function GET() {
 
     const text = `# RentWise
 
-> Free search for flats to rent in Bangalore (Bengaluru), India. Every flat is compared with what similar flats in the same area ask, so a renter can tell whether a price is usual. No brokerage and no login to browse.
+> Free search for flats to rent in Bangalore (Bengaluru), India. Every flat is compared with what similar flats in the same area ask, so a renter can tell whether a price is usual. RentWise charges nobody, and browsing needs no login.
 ${cityLines.length ? `
 ## Usual rent in Bangalore, ${asOf}
 
-Median asking rent of flats to let now, by size:
+Median asking rent of flats ${WINDOW}, by size:
 
 ${cityLines.join('\n')}
 ` : ''}${areaLines.length ? `
@@ -45,7 +45,9 @@ ${CITY_SEARCHES.map((s) => `- [${s.title}](${BASE_URL}/bangalore/${s.slug})`).jo
 
 ## How the figures are made
 
-- Rents are what owners ask on live NoBroker listings and on flats listed directly on RentWise. They are asking rents, not agreed ones.
+- Rents are what owners ask on listing sites and on flats posted directly on RentWise. They are asking rents, not agreed ones.
+- They cover flats ${WINDOW} and are worked out again four times a day.
+- Flats come from owners, managers and tenants posting here, and from other sites, each linked. A flat let by a broker who charges the tenant says so.
 - The usual rent is the median for one size in one area. It is given only when at least three flats can be compared.
 - Rents that renters give are kept apart from listings and named only from five renters up.
 - Listing details are shown as the owner gave them. What a listing leaves out is shown as not given.

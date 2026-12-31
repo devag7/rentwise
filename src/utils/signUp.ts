@@ -1,11 +1,14 @@
 import { getClient } from '@/utils/supabase/lazy';
 import { track } from '@/utils/analytics';
 
+/** Where the emailed link takes them once they are signed in. */
+export type Then = 'post' | 'sheet' | 'leaving' | undefined;
+
 /**
  * Asks for an account. The answer never says whether the address has one already;
  * the email does. Throws a message to show when nothing was sent.
  */
-export async function signUp(account: { email: string; password: string; name?: string; role: 'landlord' | 'tenant'; then?: 'post' }): Promise<void> {
+export async function signUp(account: { email: string; password: string; name?: string; role: 'landlord' | 'tenant'; then?: Then }): Promise<void> {
     const { error } = await (await getClient()).functions.invoke('sign-up', { body: account }).catch((error) => ({ error }));
     if (error) {
         const status = (error as { context?: { status?: number } }).context?.status;

@@ -3,7 +3,7 @@ import { BHK_TYPES, formatINR, areaSlug, type MarketStatsMap, marketKey } from '
 import MarketBar from '@/components/ui/MarketBar';
 
 /**
- * Area market snapshot — real medians from live listings (replaces the old
+ * Area market snapshot: real medians from listings (replaces the old
  * hardcoded walkability/safety scores).
  */
 export default function NeighborhoodProfile({
@@ -25,7 +25,7 @@ export default function NeighborhoodProfile({
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
                 <div>
                     <h2 id="area-market-heading" className="text-title-3">Rent in {areaName}</h2>
-                    <p className="mt-1 text-callout text-label-2">Median asking rent of live listings, by size.</p>
+                    <p className="mt-1 text-callout text-label-2">Median asking rent of flats listed in the last 90 days, by size.</p>
                 </div>
                 <Link href={`/bangalore/rent/${areaSlug(areaName)}`} className="link link-chevron text-callout">
                     Full {areaName} rent report
@@ -38,7 +38,7 @@ export default function NeighborhoodProfile({
                         {stat ? (
                             <>
                                 <p className="mt-0.5 text-title-3 num">{formatINR(stat.median)}<span className="text-footnote font-normal text-label-2">/mo</span></p>
-                                <p className="text-caption text-label-2 num">{stat.count} live listings</p>
+                                <p className="text-caption text-label-2 num">{stat.count} listings</p>
                                 {stat.p25 != null && stat.p75 != null && (
                                     <MarketBar className="mt-3" median={stat.median} p25={stat.p25} p75={stat.p75} count={stat.count} />
                                 )}

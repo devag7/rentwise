@@ -27,6 +27,8 @@ const GROUPS = [
         title: 'Owners',
         links: [
             { href: '/list-your-flat', label: 'List your flat' },
+            { href: '/list-your-flat/sheet', label: 'List many flats' },
+            { href: '/leaving-your-flat', label: 'Moving out?' },
             { href: '/login/landlord', label: 'Owner sign in' },
             { href: 'mailto:rentwise@devshipit.com', label: 'Contact' },
         ],
@@ -39,7 +41,7 @@ export default function Footer() {
             <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-[minmax(0,1.1fr)_minmax(0,2fr)]">
                 <div>
                     <p className="max-w-sm">
-                        Rents are what owners ask on live NoBroker listings, refreshed through the day.
+                        Usual rents are the middle of what similar flats asked over the last 90 days.
                         A price is only judged when at least three similar flats can be compared.
                     </p>
                     <p className="mt-6 text-footnote">

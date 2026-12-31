@@ -1,7 +1,7 @@
 /**
  * Comps-based market statistics.
- * Median asking rent per (area, property_type) computed from live listings —
- * the honest version of a "fair value" verdict. No invented numbers:
+ * Median asking rent per (area, property_type) computed from listings seen in
+ * the last 90 days: the honest version of a "fair value" verdict. No invented numbers:
  * verdicts only exist where enough real comparables exist.
  *
  * The heavy lifting happens in Postgres (`market_stats` view, phase 15).
@@ -16,9 +16,18 @@ export interface MarketStat {
     count: number;
     p25?: number;
     p75?: number;
+    /** The day the newest of these listings was last seen. */
+    asOf?: string;
 }
 
 export type MarketStatsMap = Record<string, MarketStat>;
+
+/** What every usual rent is made from, in the words the pages use. */
+export const WINDOW = 'listed in the last 90 days';
+
+/** The newest day among some markets, or null before phase 26. */
+export const newestAsOf = (stats: Iterable<MarketStat | undefined>): string | null =>
+    [...stats].reduce<string | null>((d, s) => (s?.asOf && (!d || s.asOf > d) ? s.asOf : d), null);
 
 /** Minimum comparables before we're willing to call a verdict. */
 export const MIN_COMPS = 3;
@@ -56,7 +65,7 @@ export function computeMarketStats(
     return stats;
 }
 
-interface StatRow { area_id: number; property_type: string; median: number; p25: number | null; p75: number | null; count: number }
+interface StatRow { area_id: number; property_type: string; median: number; p25: number | null; p75: number | null; count: number; as_of?: string }
 
 /** Page through a table so PostgREST's max-rows cap can't silently truncate it. */
 export async function fetchAllRows<T>(
@@ -82,7 +91,7 @@ export async function getMarketStats(
     supabase: SupabaseClient,
     filter?: { areaId?: number; propertyType?: string }
 ): Promise<MarketStatsMap> {
-    let q = supabase.from('market_stats').select('area_id, property_type, median, p25, p75, count');
+    let q = supabase.from('market_stats').select('*');
     if (filter?.areaId != null) q = q.eq('area_id', filter.areaId);
     if (filter?.propertyType) q = q.eq('property_type', filter.propertyType);
     const { data, error } = await q;
@@ -95,6 +104,7 @@ export async function getMarketStats(
                 count: r.count,
                 p25: r.p25 ?? undefined,
                 p75: r.p75 ?? undefined,
+                asOf: r.as_of,
             };
         }
         return stats;

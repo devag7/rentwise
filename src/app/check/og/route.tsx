@@ -17,7 +17,7 @@ export async function GET(req: Request) {
 
     let img;
     if (!res || !res.parsed.area_name || !res.parsed.property_type) {
-        img = ogCard({ eyebrow: 'Fair-rent checker', title: 'Is your rent fair?', sub: 'Compare any Bangalore flat with live listings of the same BHK and area.' });
+        img = ogCard({ eyebrow: 'Fair-rent checker', title: 'Is your rent fair?', sub: 'Compare any Bangalore flat with listings of the same BHK and area.' });
     } else {
         const { area_name, property_type, rent } = res.parsed;
         const title = `${property_type} in ${area_name}${rent ? ` at ${formatINR(rent)}` : ''}`;
@@ -29,12 +29,12 @@ export async function GET(req: Request) {
                 eyebrow: 'Fair-rent check',
                 title,
                 big: label === 'AT MARKET' ? 'Usual rent' : `${formatINR(gap)} ${label === 'UNDER MARKET' ? 'below' : 'above'} usual`,
-                sub: `The usual rent is ${formatINR(median)}, from ${count} flats to let now.`,
+                sub: `The usual rent is ${formatINR(median)}, from ${count} similar flats.`,
             });
         } else if (res.stat) {
-            img = ogCard({ eyebrow: 'Fair-rent check', title, big: `${formatINR(res.stat.median)}/mo`, sub: `usual rent, from ${res.stat.count} flats to let now` });
+            img = ogCard({ eyebrow: 'Fair-rent check', title, big: `${formatINR(res.stat.median)}/mo`, sub: `usual rent, from ${res.stat.count} similar flats` });
         } else {
-            img = ogCard({ eyebrow: 'Fair-rent check', title, sub: 'Not enough live listings yet to call a fair price.' });
+            img = ogCard({ eyebrow: 'Fair-rent check', title, sub: 'Not enough listings yet to call a fair price.' });
         }
     }
     img.headers.set('Cache-Control', 'public, max-age=3600, s-maxage=3600');

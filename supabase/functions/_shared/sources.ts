@@ -46,6 +46,13 @@ const DAY = 86_400_000;
 /** A post older than this has probably been let. */
 export const MAX_AGE_DAYS = 45;
 
+/** How these sites spell an area, and how the areas table does. */
+const SPELT: Record<string, string> = {
+    HSR: 'HSR Layout', BTM: 'BTM Layout', Mahadevpura: 'Mahadevapura', Hormavu: 'Horamavu', 'Jeevanbhima Nagar': 'Jeevan Bima Nagar',
+    Kundanhalli: 'Kundalahalli', Doddakanneli: 'Doddakannelli', Rajankunte: 'Rajanukunte', 'kasturi nagar': 'Kasturi Nagar', KRP: 'KR Puram', 'Kodathi Gate': 'Sarjapur Road',
+};
+const spelt = (area: string) => SPELT[area] ?? area;
+
 const count = () => {
     const skipped: Record<string, number> = {};
     return { skipped, skip: (why: string) => { skipped[why] = (skipped[why] ?? 0) + 1; } };
@@ -86,7 +93,6 @@ export function readPayload(text: string): Record<string, unknown> {
 
 interface KotsFlat { flat_type?: string; selling_price?: number; built_up_area?: string | null; status?: number; archived?: number; flat_available_status?: number; flat_next_booking_status?: string | null }
 interface KotsBuilding { display_location?: string; flats?: KotsFlat[] }
-const KOTS_AREAS: Record<string, string> = { HSR: 'HSR Layout', BTM: 'BTM Layout', Mahadevpura: 'Mahadevapura', Hormavu: 'Horamavu' };
 
 export function kotsBuilding(path: string, payload: string, c = count()): Found[] {
     if (!payload) return [];
@@ -94,7 +100,7 @@ export function kotsBuilding(path: string, payload: string, c = count()): Found[
     const b = Object.values(data).find((d) => d && Array.isArray(d.flats) && d.display_location !== undefined);
     if (!b) return [];
     // "Hormavu, Hennur": the wider name last, and the one renters search for.
-    const areas = (b.display_location ?? '').split(',').map((s) => s.trim()).filter(Boolean).reverse().map((s) => KOTS_AREAS[s] ?? s);
+    const areas = (b.display_location ?? '').split(',').map((s) => s.trim()).filter(Boolean).reverse().map(spelt);
     const groups = new Map<string, Found>();
     for (const f of b.flats!) {
         if (f.status !== 1 || f.archived || f.flat_available_status !== 1 || /^booked$/i.test(f.flat_next_booking_status ?? '')) { c.skip('booked'); continue; }
@@ -136,7 +142,7 @@ export function homeraagaPosts(posts: WpPost[], today: Date, c = count()): Found
         const flat = parseFlatPost(`${title}\n${body}`, today);
         const area = title.split(',').pop()?.trim();
         if (!flat.type || !sane(flat.rent) || !area) { c.skip('no rent or size'); return []; }
-        return [{ id: `homeraaga-${p.slug.match(/pr\d+/i)?.[0]?.toLowerCase() ?? p.slug}`, areas: [area], kind: kindOf(title), type: flat.type, rent: flat.rent, sqft: flat.sqft, url: p.link }];
+        return [{ id: `homeraaga-${p.slug.match(/pr\d+/i)?.[0]?.toLowerCase() ?? p.slug}`, areas: [spelt(area)], kind: kindOf(title), type: flat.type, rent: flat.rent, sqft: flat.sqft, url: p.link }];
     });
 }
 
@@ -175,7 +181,7 @@ export function addressAdvisorsPage(path: string, html: string, today: Date, c =
     const area = html.match(/"addressLocality\\*":\s*\\*"([^"\\]+)/)?.[1]?.trim();
     if (!type || !sane(Math.round(n)) || !area) { c.skip('no rent or size'); return null; }
     const sqft = parseInt(home.match(/SBA\s*([\d,]+)/i)?.[1]?.replace(/,/g, '') ?? '', 10) || null;
-    return { id: `addressadvisors-${path.split('/').pop()}`, areas: [area], kind: kindOf(text.slice(0, 300)), type: `${type}BHK`, rent: Math.round(n), sqft, url: `https://residential.addressadvisors.com${path}` };
+    return { id: `addressadvisors-${path.split('/').pop()}`, areas: [spelt(area)], kind: kindOf(text.slice(0, 300)), type: `${type}BHK`, rent: Math.round(n), sqft, url: `https://residential.addressadvisors.com${path}` };
 }
 
 const PER_DAY = 40;
@@ -211,7 +217,7 @@ export function housingBangalorePosts(entries: FeedEntry[], today: Date, c = cou
         const labels = (e.category ?? []).map((x) => x.term).filter((t) => !/bhk|\brk\b|^rent$|^bangalore$|flat|house|villa/i.test(t));
         // "... for Rent in Midtown Opulent, Sorahunase Road, Varthur, Bangalore"
         const named = (title.split(/\brent\b.*?\b(?:in|at|near)\b/i)[1] ?? '').split(',').map((s) => s.trim()).filter((s) => s && !/^bangalore$/i.test(s)).reverse();
-        return [{ id: `housingbangalore-${e.id.$t.split('post-').pop()}`, areas: [...labels, ...named], kind: kindOf(title), type: flat.type, rent: flat.rent, sqft: flat.sqft, url: url.replace(/^http:/, 'https:') }];
+        return [{ id: `housingbangalore-${e.id.$t.split('post-').pop()}`, areas: [...labels, ...named].map(spelt), kind: kindOf(title), type: flat.type, rent: flat.rent, sqft: flat.sqft, url: url.replace(/^http:/, 'https:') }];
     });
 }
 

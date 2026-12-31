@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import RentTrendChart from '@/components/RentTrendChart';
 import Container from '@/components/ui/Container';
 import MarketBar from '@/components/ui/MarketBar';
-import { BHK_TYPES } from '@/utils/market';
+import { BHK_TYPES, WINDOW } from '@/utils/market';
 import { MIN_RENTERS } from '@/utils/renterRents';
 import {
     BASE_URL, HISTORY_DAYS, bhkFromSlug, bhkSlug, findAreaBySlug, getAreaStats, getPaidStats,
@@ -51,7 +51,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
     return {
         title: `${bhk} for rent in ${area.name}, Bangalore: usually ${formatINR(stat.median)}`,
         description:
-            `${stat.count} ${bhk} flats to let in ${area.name} now, with photos and deposit. The usual rent is ${formatINR(stat.median)} a month.${range}`,
+            `${bhk} flats to let in ${area.name}. The usual rent is ${formatINR(stat.median)} a month, from ${stat.count} ${WINDOW}.${range}`,
         alternates: { canonical },
         openGraph: {
             title: `${bhk} for rent in ${area.name}: usually ${formatINR(stat.median)}`,
@@ -74,7 +74,7 @@ export default async function BhkRentPage({ params }: { params: Params }) {
     const stat = stats[bhk];
     const paidStat = paid[bhk];
     const points = history[bhk] ?? [];
-    const asOf = formatDate(todayIST());
+    const asOf = formatDate(stat?.asOf ?? todayIST());
 
     const areaPathName = `/bangalore/rent/${slug}`;
     const crumbs = [
@@ -88,12 +88,12 @@ export default async function BhkRentPage({ params }: { params: Params }) {
     if (stat) {
         faqs.push({
             q: `What is the average rent for a ${bhk} in ${area.name}?`,
-            a: `The median asking rent for a ${bhk} in ${area.name}, Bangalore is ${formatINR(stat.median)} per month, based on ${stat.count} active listings tracked by RentWise as of ${asOf}.`,
+            a: `The median asking rent for a ${bhk} in ${area.name}, Bangalore is ${formatINR(stat.median)} per month, from ${stat.count} flats ${WINDOW} on RentWise, to ${asOf}.`,
         });
         if (stat.p25 != null && stat.p75 != null) {
             faqs.push({
                 q: `What is the typical rent range for a ${bhk} in ${area.name}?`,
-                a: `The middle half of active ${bhk} listings in ${area.name} ask between ${formatINR(stat.p25)} and ${formatINR(stat.p75)} per month (25th to 75th percentile of ${stat.count} listings, as of ${asOf}).`,
+                a: `The middle half of ${bhk} listings in ${area.name} ask between ${formatINR(stat.p25)} and ${formatINR(stat.p75)} per month (25th to 75th percentile of ${stat.count} listings, as of ${asOf}).`,
             });
         }
     }
@@ -131,10 +131,10 @@ export default async function BhkRentPage({ params }: { params: Params }) {
                         <>
                             The usual rent for a {bhk} in {area.name} is{' '}
                             <strong className="font-semibold text-label num">{formatINR(stat.median)} a month</strong>, from{' '}
-                            <span className="num">{stat.count}</span> flats to let on {asOf}.
+                            <span className="num">{stat.count}</span> flats {WINDOW}, to {asOf}.
                         </>
                     ) : (
-                        <>Fewer than three {bhk} flats are to let in {area.name} right now, too few to give a usual rent.</>
+                        <>Fewer than three {bhk} flats were listed in {area.name} in the last 90 days, too few to give a usual rent.</>
                     )}
                 </p>
 
@@ -156,7 +156,7 @@ export default async function BhkRentPage({ params }: { params: Params }) {
                                         {formatINR(stat.median)}<span className="text-title-3 font-normal text-label-2">/mo</span>
                                     </p>
                                 </div>
-                                <p className="text-footnote text-label-2 num">{stat.count} live listings · {asOf}</p>
+                                <p className="text-footnote text-label-2 num">{stat.count} listings, to {asOf}</p>
                             </div>
                             {stat.p25 != null && stat.p75 != null && (
                                 <>
@@ -174,7 +174,7 @@ export default async function BhkRentPage({ params }: { params: Params }) {
                                 value={stat.p25 != null && stat.p75 != null ? `${formatINR(stat.p25)} to ${formatINR(stat.p75)}` : 'Too few'}
                                 sub="Middle half of listings"
                             />
-                            <Stat label="Comparables" value={String(stat.count)} sub={`Live listings as of ${asOf}`} />
+                            <Stat label="Comparables" value={String(stat.count)} sub={`Flats ${WINDOW}`} />
                             {paidStat ? (
                                 <Stat
                                     label="Actually paid"
@@ -235,7 +235,7 @@ export default async function BhkRentPage({ params }: { params: Params }) {
                 <FaqSection faqs={faqs} />
 
                 <p className="mt-10 text-footnote text-label-2">
-                    Median is the middle asking rent of live {bhk} listings in {area.name}. Markets with fewer than 3 comparables are not published.
+                    Median is the middle asking rent of {bhk} flats in {area.name} {WINDOW}. Markets with fewer than 3 comparables are not published.
                     “Actually paid” comes from rents that renters gave us, shown once {MIN_RENTERS} have. <Link href={`/my-rent?a=${area.area_id}&s=${bhk}`} className="link">Add yours</Link>
                 </p>
                 <div className="mt-3 text-footnote">

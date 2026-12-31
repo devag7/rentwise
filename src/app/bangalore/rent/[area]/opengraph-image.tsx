@@ -19,6 +19,6 @@ export default async function Image({ params }: { params: Promise<{ area: string
         eyebrow: 'Median asking rent',
         title: `Rent in ${area.name}, Bangalore`,
         columns,
-        sub: columns.length ? `per month, from ${count} live listings` : 'Not enough live listings yet to publish a median.',
+        sub: columns.length ? `per month, from ${count} listings` : 'Not enough listings yet to publish a median.',
     });
 }

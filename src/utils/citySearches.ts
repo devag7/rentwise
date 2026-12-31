@@ -29,5 +29,5 @@ export const CITY_SEARCHES: CitySearch[] = [
     { slug: 'furnished-flats-for-rent', title: 'Furnished flats for rent in Bangalore', label: 'Furnished', furnishing: 'Furnished' },
 ];
 
-/** With fewer flats than this, a page has too little on it to be worth a search result. */
+/** With fewer flats than this and no usual rents to list by area, a page is not worth a search result. */
 export const MIN_FLATS = 6;

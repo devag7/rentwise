@@ -8,6 +8,7 @@ old Docker cron as a fallback.
 |---|---|---|---|
 | `sync-nobroker` | pg_cron 06:00 / 18:00 IST | service role | Apify `thirdwatch~nobroker-scraper` → `properties` |
 | `sync-magicbricks` | pg_cron 06:15 IST | service role | Apify `thirdwatch~magicbricks-scraper` → `properties` (60 listings/run, 4 of 16 localities per day) |
+| `collect-listings` | pg_cron 02:40 to 03:10 IST, one site a call | service role | Reads KOTS, HomeRaaga, Address Advisors and HousingBangalore → `properties`. Each can be switched off in `listing_sources`; `select drop_source('kots')` also takes its flats down |
 | `send-alerts` | pg_cron 09:00 IST | service role | One Resend email per watcher address with new matching listings |
 | `review-notice` | database, on a new owner post; pg_cron 09:30 IST while any wait | service role | One mail to the site admins: flats to approve at `/review` |
 | `sign-in-link` | browser, "Email me a sign-in link" | nobody (anon) | Mails a one-time sign-in link, only to an address that has an account |
@@ -26,7 +27,7 @@ supabase secrets set APIFY_API_TOKEN=... RESEND_API_KEY=... \
 supabase secrets set APIFY_API_TOKEN_BACKUP=...
 # optional: LLM fallback for parsing free text in check-rent
 supabase secrets set ANTHROPIC_API_KEY=...
-supabase functions deploy sync-nobroker sync-magicbricks send-alerts review-notice sign-in-link sign-up check-rent
+supabase functions deploy collect-listings sync-nobroker sync-magicbricks send-alerts review-notice sign-in-link sign-up check-rent
 ```
 
 `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are injected automatically.

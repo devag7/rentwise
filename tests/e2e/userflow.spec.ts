@@ -13,7 +13,7 @@ test.describe('Health & infrastructure', () => {
 
     test('listing syncs are still running', async ({ request }) => {
         const body = await (await request.get('/api/health')).json();
-        // Fails when NoBroker/MagicBricks syncs stop (e.g. a rotated Apify key).
+        // Fails when every site stops coming in: the daily collectors, or an import.
         expect(body.listings, 'health reports no listing freshness').toBeTruthy();
         expect(body.listings.fresh, `newest listing last seen ${body.listings.hours_ago}h ago`).toBe(true);
     });
@@ -46,7 +46,7 @@ test.describe('RentWise Userflow Tests', () => {
         await expect(header).toBeVisible();
 
         // Either we see properties or the empty state
-        const emptyState = page.getByText(/No flats match these filters/i);
+        const emptyState = page.getByText(/No flats match these filters|Nothing to let in/i);
         const firstProperty = page.locator('.property-card').first();
 
         const hasEmptyState = await emptyState.isVisible();
@@ -120,6 +120,19 @@ test.describe('RentWise Userflow Tests', () => {
         await expect(page.getByText('Choose your area.')).toBeVisible(); // sends nothing
         const card = await request.get('/my-rent/og');
         expect(card.headers()['content-type']).toContain('image/png');
+    });
+
+    test('A sheet of flats is read before any login', async ({ page }) => {
+        await page.goto('/list-your-flat/sheet');
+        await page.getByLabel(/Your rows/i).fill('Area,Size,Rent\nWhitefield,2BHK,38000\nNowhere,2BHK,\n');
+        await expect(page.getByText('2 flats read, 1 to finish')).toBeVisible();
+    });
+
+    test('A pasted post fills in the form', async ({ page }) => {
+        await page.goto('/leaving-your-flat');
+        await page.getByLabel('Your post').fill('2BHK in Whitefield, rent 38k, deposit 1.5 lakh');
+        await page.getByRole('button', { name: 'Fill in the form' }).click();
+        await expect(page.getByLabel(/Rent a month/i)).toHaveValue('38000');
     });
 
     test('Area rent pages index renders', async ({ page }) => {

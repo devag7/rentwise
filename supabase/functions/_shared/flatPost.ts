@@ -90,6 +90,8 @@ export function parseFlatPost(input: string, today = new Date()): FlatPost {
         ?? (perMonth ? inRange(money(perMonth[1], perMonth[2])) : null)
         ?? (alone.size === 1 ? inRange([...alone][0]) : null);
 
+    // "38k + 3,000 maintenance"
+    const extra = text.match(new RegExp(String.raw`[+&]\s*${MONEY}\s*(?:for\s+|as\s+)?maint`, 'i'));
     const size = text.match(/(\d{1,2},\d{3}|\d{3,5})\s*(?:\+\s*)?(?:sq\.?\s*-?\s*(?:ft|feet|foot)|sft|s\.?f\.?t|square\s*f(?:ee|oo)t)/i);
     const sqft = size ? parseInt(size[1].replace(',', ''), 10) : null;
 
@@ -127,7 +129,7 @@ export function parseFlatPost(input: string, today = new Date()): FlatPost {
         type, rent,
         sqft: sqft && sqft >= 100 && sqft <= 20_000 ? sqft : null,
         deposit,
-        maintenance: after(text, String.raw`maint[a-z]*(?: charges?)?`, 100, 100_000),
+        maintenance: after(text, String.raw`maint[a-z]*(?: charges?)?`, 100, 100_000) ?? (extra ? money(extra[1], extra[2]) : null),
         furnishing,
         bathrooms: bath ? +bath[1] : null,
         floor: /\bground floor\b/i.test(text) ? 0 : fl ? +(fl[1] ?? fl[2]) : null,

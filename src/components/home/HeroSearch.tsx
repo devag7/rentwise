@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react';
-import { formatINR } from '@/utils/market';
+import { formatINR, WINDOW } from '@/utils/market';
 import ToLetKannada from './ToLetKannada';
 
 /** What an area usually asks for one size: [median, p25, p75, flats compared]. */
@@ -73,11 +73,11 @@ export default function HeroSearch({ areas, start, children }: {
                                     </p>
                                     <p className="mt-3 text-callout num">
                                         {usual[1] && usual[2] ? `Half ask between ${formatINR(usual[1])} and ${formatINR(usual[2])}. ` : ''}
-                                        From {usual[3]} flats to let now.
+                                        From {usual[3]} flats {WINDOW}.
                                     </p>
                                 </>
                             ) : (
-                                <p className="mt-2 text-callout">Fewer than three are to let there now, so we don&apos;t name a usual rent.</p>
+                                <p className="mt-2 text-callout">Fewer than three were listed there in the last 90 days, so we don&apos;t name a usual rent.</p>
                             )}
                         </div>
                     </div>

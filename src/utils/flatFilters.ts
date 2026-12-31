@@ -31,6 +31,8 @@ export interface FlatFilters {
     furnishing: string;
     days: number | null;
     source: string;
+    /** Leaves out flats let by a broker who charges the tenant. */
+    nofee: boolean;
     sort: SortValue;
     page: number;
 }
@@ -60,6 +62,7 @@ export function parseFilters(get: Get): FlatFilters {
         ready: get('ready') === 'true',
         furnishing: oneOf(get('furnishing_status'), FURNISHING),
         days: int(get('posted_within'), 365),
+        nofee: get('nofee') === 'true',
         source: oneOf(get('source'), ['scraped', 'platform'] as const),
         sort: oneOf(get('sort_by'), SORTS.map((s) => s.value)) || 'best',
         page: int(get('page'), 100) ?? 1,

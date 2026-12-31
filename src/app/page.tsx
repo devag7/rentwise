@@ -4,7 +4,7 @@ import BudgetWall, { type WallArea } from '@/components/home/BudgetWall';
 import Container from '@/components/ui/Container';
 import PropertyCard from '@/components/PropertyCard';
 import { BHK_TYPES, areaSlug, marketKey } from '@/utils/market';
-import { getCachedListedAreas, getCachedMarketStats } from '@/utils/cachedReads';
+import { getCachedMarketStats, getSearchAreas } from '@/utils/cachedReads';
 import { parseFilters } from '@/utils/flatFilters';
 import { searchFlats } from '@/utils/flats';
 
@@ -17,9 +17,10 @@ export const metadata = { alternates: { canonical: '/' } };
 const BELOW_USUAL = parseFilters((k) => ({ verdict: 'under', photos: 'true' })[k]);
 
 export default async function Home() {
-  const [stats, listed, below] = await Promise.all([getCachedMarketStats(), getCachedListedAreas(), searchFlats(BELOW_USUAL)]);
+  const [stats, listed, below] = await Promise.all([getCachedMarketStats(), getSearchAreas(), searchFlats(BELOW_USUAL)]);
 
-  const areas: HeroArea[] = listed.map((a) => ({
+  // Areas with flats now, or with enough lately to know what they rent for.
+  const areas: HeroArea[] = listed.filter((a) => a.flats > 0 || BHK_TYPES.some((t) => stats[marketKey(a.area_id, t)])).map((a) => ({
     id: a.area_id,
     name: a.name,
     usual: Object.fromEntries(BHK_TYPES.flatMap((size) => {
@@ -34,10 +35,13 @@ export default async function Home() {
 
   // One flat per building and at most two per area, so the row shows the city and not one agent's upload.
   const seen = new Map<string, number>();
-  const deals = below.flats.filter((p) => {
+  const varied = (flats: typeof below.flats) => flats.filter((p) => {
     const once = (key: string, max: number) => { const n = seen.get(key) ?? 0; seen.set(key, n + 1); return n < max; };
-    return once(`b:${p.society ?? p.address}`, 1) && once(`a:${p.area_id}`, 2);
+    return once(`b:${p.society ?? p.source_url ?? p.address}`, 1) && once(`a:${p.area_id}`, 2);
   }).slice(0, 8);
+  const deals = varied(below.flats);
+  // With no bargains, still show what there is.
+  const now = deals.length ? [] : varied((await searchFlats(parseFilters(() => null))).flats);
 
   return (
     <>
@@ -51,6 +55,18 @@ export default async function Home() {
           </HeroSearch>
         </Container>
       </section>
+
+      {now.length > 0 && (
+        <section className="pb-16 sm:pb-24" aria-labelledby="now-heading">
+          <Container>
+            <h2 id="now-heading" className="text-title-1">To let now</h2>
+            <Link href="/properties" className="link mt-3 inline-block">See all flats</Link>
+            <ul className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {now.map((p) => <li key={p.property_id}><PropertyCard property={p} /></li>)}
+            </ul>
+          </Container>
+        </section>
+      )}
 
       {deals.length > 0 && (
         <section className="pb-16 sm:pb-24" aria-labelledby="below-heading">
@@ -98,7 +114,7 @@ export default async function Home() {
               <dl className="mt-4 space-y-5 text-callout">
                 <div>
                   <dt className="font-semibold">Compared with real flats</dt>
-                  <dd className="mt-0.5 text-label-2">Same size, same area, to let now. With fewer than three to compare, we say so and give no verdict.</dd>
+                  <dd className="mt-0.5 text-label-2">Same size, same area, listed in the last 90 days. With fewer than three to compare, we say so and give no verdict.</dd>
                 </div>
                 <div>
                   <dt className="font-semibold">Taken down when it&apos;s gone</dt>
@@ -107,6 +123,10 @@ export default async function Home() {
                 <div>
                   <dt className="font-semibold">Missing details stay missing</dt>
                   <dd className="mt-0.5 text-label-2">If the owner didn&apos;t give the deposit or the size, you see that it isn&apos;t given.</dd>
+                </div>
+                <div>
+                  <dt className="font-semibold">A broker&apos;s fee is named</dt>
+                  <dd className="mt-0.5 text-label-2">When a flat is let by a broker who charges you, it says so on the flat before you open it.</dd>
                 </div>
               </dl>
             </div>
@@ -132,6 +152,7 @@ export default async function Home() {
             <div>
               <h2 id="owner-heading" className="text-title-2">Have a flat to let?</h2>
               <p className="mt-1.5 max-w-lg text-label-2">List it free. Tenants write to you directly, and nobody takes a month&apos;s rent as brokerage.</p>
+              <p className="mt-3 text-callout"><Link href="/leaving-your-flat" className="link">Moving out? Post it for the next tenant</Link></p>
             </div>
             <Link href="/list-your-flat" className="btn btn-primary btn-lg shrink-0">List your flat</Link>
           </div>

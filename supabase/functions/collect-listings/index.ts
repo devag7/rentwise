@@ -70,10 +70,10 @@ Deno.serve(async (req) => {
 
         const areas = await AreaIndex.load(sb);
         const mine = `${source.key}-%`;
-        const { data: live, error } = await sb.from('properties').select('external_id, area_id, property_type, rent, size').eq('is_active', true).not('size', 'is', null).limit(5000);
+        const { data: live, error } = await sb.from('properties').select('area_id, property_type, rent, size').eq('is_active', true).not('size', 'is', null).not('external_id', 'like', mine).limit(5000);
         if (error) throw new Error(error.message);
         // The same home on two sites: whoever had it first keeps it.
-        const elsewhere = new Set((live ?? []).filter((l) => !l.external_id?.startsWith(`${source.key}-`)).map(same));
+        const elsewhere = new Set((live ?? []).map(same));
 
         const listings: ScrapedListing[] = [];
         for (const f of flats) {
@@ -86,6 +86,10 @@ Deno.serve(async (req) => {
                 image_url: '', google_maps_link: '', latitude: null, longitude: null,
             });
         }
+
+        // Saved in a mixed order, so a list of the newest isn't one building after another.
+        const mix = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+        listings.sort((a, b) => mix(a.external_id) - mix(b.external_id));
 
         // Far fewer than last time means the page changed, not that everything was let at once.
         const { count: before } = await sb.from('properties').select('property_id', { count: 'exact', head: true }).eq('is_active', true).like('external_id', mine);

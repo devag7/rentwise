@@ -1,5 +1,5 @@
 import { cache } from 'react';
-import { createPublicClient } from '@/utils/supabase/public';
+import { createPublicClient, isMissingRelation, stopOnError } from '@/utils/supabase/public';
 import { getMarketStats, marketKey, areaSlug, BHK_TYPES, MIN_COMPS, formatINR, type MarketStat } from '@/utils/market';
 import { queryActive, getAreas } from '@/utils/listings';
 import { parseFilters } from '@/utils/flatFilters';
@@ -135,11 +135,20 @@ function percentileCont(sorted: number[], p: number): number {
 }
 
 /**
- * City-wide median asking rent per BHK, from the same rows the `market_stats`
- * view uses (active, rent > 0, area and type known). A type with fewer than
- * MIN_COMPS listings is left out rather than estimated.
+ * City-wide median asking rent per BHK, from the same flats the `market_stats`
+ * view uses. The database works both out together (phase 26). A type with fewer
+ * than MIN_COMPS listings is left out rather than estimated.
  */
 async function readCityStats(): Promise<Partial<Record<Bhk, CityStat>>> {
+    const { data, error } = await createPublicClient().from('city_rents').select('property_type, median, p25, p75, count');
+    if (isMissingRelation(error)) return countCityStats();
+    stopOnError(error);
+    const byType = new Map(((data ?? []) as Array<CityStat & { property_type: string }>).map(({ property_type, ...stat }) => [property_type, stat]));
+    return Object.fromEntries(BHK_TYPES.flatMap((t) => { const s = byType.get(t); return s ? [[t, s]] : []; }));
+}
+
+/** Before phase 26: from the flats to let now, page by page. */
+async function countCityStats(): Promise<Partial<Record<Bhk, CityStat>>> {
     const supabase = createPublicClient();
     const rents = new Map<string, number[]>();
     const PAGE = 1000;

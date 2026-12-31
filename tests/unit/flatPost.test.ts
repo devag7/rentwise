@@ -64,3 +64,8 @@ test('nothing is made up', () => {
         totalFloors: null, parking: null, pets: null, tenants: [], available: null,
     });
 });
+
+test('maintenance after a plus sign', () => {
+    const f = parseFlatPost('Rent: 38k + 3000 maintenance, deposit 1.5 lakh', new Date('2026-12-31'));
+    assert.deepEqual([f.rent, f.maintenance, f.deposit], [38000, 3000, 150000]);
+});

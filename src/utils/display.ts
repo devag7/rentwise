@@ -72,12 +72,43 @@ export function listingTitle(address: string | null | undefined, areaName: strin
     return `${kind} in ${areaName}`;
 }
 
-/** Where a listing lives: 'NoBroker', 'MagicBricks', another portal, or the owner. */
-export function sourceSite(source?: string | null, url?: string | null): string {
-    if (source !== 'scraped') return 'Listed by owner';
-    if (/magicbricks/i.test(url ?? '')) return 'MagicBricks';
-    if (/nobroker/i.test(url ?? '')) return 'NoBroker';
-    return 'Listing portal';
+interface Site {
+    name: string;
+    at: RegExp;
+    /** What the tenant pays the site, as its own pages say. Missing = its pages don't say. */
+    brokerage?: string;
+    /** A broker's fee is named on the card, before anyone opens the flat. */
+    broker?: string;
+    /** Who the renter will deal with there. */
+    who?: string;
+}
+
+const SITES: Site[] = [
+    { name: 'NoBroker', at: /nobroker/i },
+    { name: 'MagicBricks', at: /magicbricks/i },
+    { name: 'KOTS', at: /kots\.world/i, who: 'KOTS runs this building itself. Its photos and visits are on its own site.' },
+    { name: 'HomeRaaga', at: /homeraaga/i, brokerage: '1 month’s rent + GST', broker: 'Broker’s fee: 1 month + GST', who: 'HomeRaaga is a broker, so you pay it a fee if you take the flat. Photos and visits are on its site.' },
+    { name: 'Address Advisors', at: /addressadvisors/i, brokerage: 'Ask before you visit', broker: 'Broker’s fee: ask first', who: 'Address Advisors is a broker. Ask what it charges before you visit. The photos are on its site.' },
+    { name: 'HousingBangalore', at: /housingbangalore/i, brokerage: 'None, the post says', who: 'The owner’s photos and number are in their post on HousingBangalore.' },
+];
+
+/** The site a scraped flat came from, or null for one listed on RentWise. */
+export const siteOf = (source?: string | null, url?: string | null): Site | null =>
+    source === 'scraped' ? SITES.find((s) => s.at.test(url ?? '')) ?? { name: 'Listing portal', at: /./ } : null;
+
+/** Where a listing lives: 'NoBroker', 'KOTS', another portal, or the owner. */
+export const sourceSite = (source?: string | null, url?: string | null): string => siteOf(source, url)?.name ?? 'Listed by owner';
+
+/** Who put a flat on RentWise, and what to call them. Scraped flats have no lister here. */
+export const lister = (listedBy?: string | null): { who: string; line: string } =>
+    listedBy === 'tenant' ? { who: 'tenant', line: 'Posted by the tenant who is moving out, with the owner’s agreement.' }
+        : listedBy === 'manager' ? { who: 'manager', line: 'Posted by the manager who lets it for the owner. No brokerage.' }
+            : { who: 'owner', line: 'Posted by the owner.' };
+
+/** What the photo space says when RentWise has no photos of a flat. */
+export function noPhotos(source?: string | null, url?: string | null): string {
+    const site = siteOf(source, url);
+    return !site ? 'No photos on this listing' : site.who ? `Photos on ${site.name}` : `No photos on ${site.name}`;
 }
 
 /** MagicBricks' scraper only gives the building's project page, not the flat's own listing. */

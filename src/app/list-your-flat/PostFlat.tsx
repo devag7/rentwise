@@ -5,12 +5,13 @@ import Link from 'next/link';
 import toast from 'react-hot-toast';
 import { Camera, X } from '@phosphor-icons/react';
 import { useAppContext } from '@/components/providers/AppContext';
-import { getClient, mayHaveSession } from '@/utils/supabase/lazy';
 import { formatINR, marketKey, type MarketStatsMap } from '@/utils/market';
 import { FURNISHING, SIZES } from '@/utils/flatFilters';
 import { track } from '@/utils/analytics';
-import { signUp } from '@/utils/signUp';
-import CheckEmail from '@/components/CheckEmail';
+import { parseFlatPost } from '../../../supabase/functions/_shared/flatPost';
+import { findArea } from '@/utils/parseSheet';
+import Account from './Account';
+import { sendFlats, whyNot } from './send';
 import { clearDraft, loadDraft, saveDraft, shrink } from './draft';
 
 const MAX_PHOTOS = 10;
@@ -29,7 +30,11 @@ const asPhoto = (blob: Blob): Photo => ({ blob, url: URL.createObjectURL(blob) }
 const int = (v: string) => { const n = parseInt(v.replace(/\D/g, ''), 10); return Number.isFinite(n) ? n : null; };
 const yesNo = (v: string) => (v === '' ? null : v === 'yes');
 
-export default function PostFlat({ areas, stats }: { areas: { area_id: number; name: string }[]; stats: MarketStatsMap }) {
+/**
+ * One flat, written up by its owner, or by the tenant moving out of it, who often
+ * finds the next one. `leaving` is the tenant's version of the same form.
+ */
+export default function PostFlat({ areas, stats, leaving = false }: { areas: { area_id: number; name: string }[]; stats: MarketStatsMap; leaving?: boolean }) {
     const { user, isLoading } = useAppContext();
     const [f, setF] = useState(EMPTY);
     const [tenants, setTenants] = useState<string[]>([]);
@@ -37,6 +42,8 @@ export default function PostFlat({ areas, stats }: { areas: { area_id: number; n
     const [ready, setReady] = useState(false);
     const [adding, setAdding] = useState(false);
     const [busy, setBusy] = useState(false);
+    const [post, setPost] = useState('');
+    const [filled, setFilled] = useState<string[] | null>(null);
     const [posted, setPosted] = useState<string | null>(null);
 
     // Pick up where this browser left off, then keep what is typed.
@@ -74,44 +81,48 @@ export default function PostFlat({ areas, stats }: { areas: { area_id: number; n
     };
     const removePhoto = (url: string) => { URL.revokeObjectURL(url); setPhotos((now) => now.filter((p) => p.url !== url)); };
 
+    // "2BHK in HSR, 35k, deposit 1 lakh, 4th floor": what the owner already wrote elsewhere, into the form.
+    const readPost = () => {
+        const p = parseFlatPost(post);
+        const areaId = findArea(post, areas);
+        const read: [string, string, string | number | null][] = [
+            ['area', 'area', areaId], ['size', 'size', p.type && (SIZES as readonly string[]).includes(p.type) ? p.type : null], ['rent', 'rent', p.rent],
+            ['deposit', 'deposit', p.deposit], ['maintenance', 'maintenance', p.maintenance], ['sqft', 'sq ft', p.sqft], ['furnishing', 'furnishing', p.furnishing],
+            ['floor', 'floor', p.floor], ['total_floors', 'floors in all', p.totalFloors], ['bathrooms', 'bathrooms', p.bathrooms],
+            ['parking', 'parking', p.parking === null ? null : p.parking ? 'yes' : 'no'], ['pets', 'pets', p.pets === null ? null : p.pets ? 'yes' : 'no'], ['available', 'free from', p.available],
+        ];
+        const got = read.filter((r) => r[2] !== null);
+        setF((now) => ({ ...now, ...Object.fromEntries(got.map(([k, , v]) => [k, String(v)])) }));
+        if (p.tenants.length) setTenants(p.tenants);
+        setFilled([...got.map((r) => r[1]), ...(p.tenants.length ? ['who you let to'] : [])]);
+        track('post_pasted', { found: got.length });
+    };
+
     const publish = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!user || !area || !rent) return;
         setBusy(true);
         const t = toast.loading(photos.length ? 'Sending your photos…' : 'Sending your flat…');
         try {
-            const db = await getClient();
-            const stamp = Date.now();
-            const urls = await Promise.all(photos.map(async ({ blob }, i) => {
-                const path = `${user.id}/${stamp}-${i}.jpg`;
-                const { error } = await db.storage.from('listing-images').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' });
-                if (error) throw error;
-                return db.storage.from('listing-images').getPublicUrl(path).data.publicUrl;
-            }));
             const society = f.society.trim() || null;
-            const { data, error } = await db.from('properties').insert({
-                landlord_id: user.id, area_id: area.area_id, address: society ?? `Flat in ${area.name}`, property_type: f.size, rent,
-                size: int(f.sqft), deposit: int(f.deposit), bathrooms: int(f.bathrooms), furnishing_status: f.furnishing || null,
-                parking: yesNo(f.parking), description: f.description.trim() || null, image_url: urls.join(',') || null,
-                society, maintenance: int(f.maintenance), floor: int(f.floor), total_floors: int(f.total_floors),
-                tenants: tenants.length ? tenants : null, pets_allowed: yesNo(f.pets), available_from: f.available || null,
-            }).select('property_id').single();
-            if (error || !data) throw error ?? new Error('Nothing came back');
-            // Kept apart from the flat, which anyone can read.
-            const { error: noPhone } = await db.from('owner_contacts').insert({ property_id: data.property_id, phone: f.phone.trim() });
-            if (noPhone) {
-                await db.from('properties').delete().eq('property_id', data.property_id);
-                throw noPhone;
-            }
-            track('listing_created', { area_id: area.area_id, property_type: f.size, photos: urls.length });
+            const sent = await sendFlats(user.id, [{
+                photos: photos.map((p) => p.blob),
+                columns: {
+                    area_id: area.area_id, address: society ?? `Flat in ${area.name}`, property_type: f.size, rent,
+                    size: int(f.sqft), deposit: int(f.deposit), bathrooms: int(f.bathrooms), furnishing_status: f.furnishing || null,
+                    parking: yesNo(f.parking), description: f.description.trim() || null,
+                    society, maintenance: int(f.maintenance), floor: int(f.floor), total_floors: int(f.total_floors),
+                    tenants: tenants.length ? tenants : null, pets_allowed: yesNo(f.pets), available_from: f.available || null,
+                    ...(leaving ? { listed_by: 'tenant' } : {}),
+                },
+            }], f.phone.trim());
+            track('listing_created', { area_id: area.area_id, property_type: f.size, photos: sent.photos, by: leaving ? 'tenant' : 'owner' });
             toast.success('Your flat is sent.', { id: t });
             setPosted(`${f.size} in ${society ? `${society}, ` : ''}${area.name}, ${formatINR(rent)} a month`);
             void clearDraft();
             window.scrollTo({ top: 0 });
         } catch (err) {
-            // P0001 is the database's own message: too many flats waiting.
-            const { code, message } = err as { code?: string; message?: string };
-            toast.error(code === 'P0001' && message ? `${message}. Post this one after that.` : 'Your flat could not be posted. Nothing was lost, so please try again.', { id: t });
+            toast.error(whyNot(err, 'Your flat could not be posted. Nothing was lost, so please try again.'), { id: t });
         } finally {
             setBusy(false);
         }
@@ -150,6 +161,19 @@ export default function PostFlat({ areas, stats }: { areas: { area_id: number; n
     return (
         <div className="mt-8 grid gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1fr)_22.5rem]">
             <form id="post-flat" onSubmit={publish} className="min-w-0 space-y-12">
+                <section>
+                    <h2 className="text-title-3">Written a post already?</h2>
+                    <p className="mt-1 text-callout text-label-2">Paste it from WhatsApp, Facebook or NoBroker and the form fills itself in.</p>
+                    <label htmlFor="pf-post" className="sr-only">Your post</label>
+                    <textarea id="pf-post" value={post} onChange={(e) => { setPost(e.target.value); setFilled(null); }} maxLength={8000} rows={3} placeholder="2BHK in HSR Layout, 1,150 sq ft, 4th floor, semi furnished. Rent 38k, deposit 1.5 lakh. Families or bachelors." className="field mt-4 min-h-24 resize-y py-2.5" />
+                    <button type="button" onClick={readPost} disabled={!post.trim()} className="btn btn-secondary mt-3">Fill in the form</button>
+                    {filled && (
+                        <p role="status" className="mt-3 text-callout font-semibold">
+                            {filled.length ? `Filled in: ${filled.join(', ')}. Check them below and add your photos.` : 'Nothing in it could be read as a flat. Please fill in the form below.'}
+                        </p>
+                    )}
+                </section>
+
                 <section>
                     <h2 className="text-title-3">Photos</h2>
                     <p className="mt-1 text-callout text-label-2">Up to {MAX_PHOTOS}. Every room, the bathroom and the view from the street. Flats with photos come first in the search.</p>
@@ -213,7 +237,7 @@ export default function PostFlat({ areas, stats }: { areas: { area_id: number; n
                 <section>
                     <h2 className="text-title-3">Letting</h2>
                     <fieldset className="mt-4">
-                        <legend className="field-label">Who do you let to? <span className="font-normal text-label-2">Leave empty if you don&apos;t mind</span></legend>
+                        <legend className="field-label">{leaving ? 'Who does the owner let to?' : 'Who do you let to?'} <span className="font-normal text-label-2">Leave empty if anyone is fine</span></legend>
                         <div className="flex flex-wrap gap-2">
                             {TENANTS.map((o) => (
                                 <button key={o.value} type="button" aria-pressed={tenants.includes(o.value)} className="toggle min-h-11"
@@ -225,23 +249,29 @@ export default function PostFlat({ areas, stats }: { areas: { area_id: number; n
                     </fieldset>
                     <div className="mt-5 grid gap-5 sm:grid-cols-2">
                         <Choice label="Pets" name="pets" f={f} set={set} options={[['yes', 'Allowed'], ['no', 'Not allowed']]} />
-                        <Field label="Free from" name="available">
-                            <input id="pf-available" type="date" name="available" value={f.available} onChange={set} className="field num" />
+                        <Field label={leaving ? 'You move out on' : 'Free from'} name="available">
+                            <input id="pf-available" type="date" name="available" value={f.available} onChange={set} required={leaving} className="field num" />
                         </Field>
                         <Field label="Anything else a renter should know" name="description" wide>
                             <textarea id="pf-description" name="description" value={f.description} onChange={set} maxLength={1000} className="field min-h-[110px] resize-y" />
                         </Field>
-                        <Field label="Your phone number" name="phone" wide hint="Shown to signed-in renters on your flat's page, once it is live.">
+                        <Field label={leaving ? 'Number renters can call: yours, or the owner’s if they prefer' : 'Your phone number'} name="phone" wide hint="Shown to signed-in renters on the flat's page, once it is live.">
                             <input id="pf-phone" type="tel" name="phone" value={f.phone} onChange={set} required pattern="[0-9+ \-]{10,16}" title="A phone number with at least 10 digits" autoComplete="tel" className="field num" />
                         </Field>
                     </div>
                 </section>
+                {leaving && (
+                    <label className="flex items-start gap-3 text-callout">
+                        <input type="checkbox" required className="mt-1 h-5 w-5 shrink-0 accent-[var(--label)]" />
+                        <span>The owner knows I am looking for the next tenant and agrees to this rent. I take no money from whoever moves in.</span>
+                    </label>
+                )}
                 {user && <button type="submit" disabled={busy || adding} className="btn btn-primary btn-lg w-full sm:w-auto">{busy ? 'Sending…' : 'Send for review'}</button>}
             </form>
 
             <aside className="min-w-0 space-y-8 lg:sticky lg:top-20 lg:self-start">
                 <div className="max-lg:hidden">{board}</div>
-                {!user && !isLoading && <Account />}
+                {!user && !isLoading && <Account then={leaving ? 'leaving' : 'post'} />}
             </aside>
         </div>
     );
@@ -275,64 +305,5 @@ function Choice({ label, name, f, set, options }: { label: string; name: string;
                 {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
         </Field>
-    );
-}
-
-/** Posting needs an account, so an owner can change or take down the flat. Asked last, once the flat is written up. */
-function Account() {
-    const [isNew, setIsNew] = useState(true);
-    const [email, setEmail] = useState('');
-    const [password, setPassword] = useState('');
-    const [busy, setBusy] = useState(false);
-    const [sent, setSent] = useState(false);
-    const id = isNew ? 'new' : 'known';
-
-    // The link in the email signs them in, often in another tab. Back here, pick that up.
-    useEffect(() => {
-        if (!sent) return;
-        const check = () => { if (document.visibilityState === 'visible' && mayHaveSession()) window.location.reload(); };
-        document.addEventListener('visibilitychange', check);
-        return () => document.removeEventListener('visibilitychange', check);
-    }, [sent]);
-
-    const submit = async (e: React.FormEvent) => {
-        e.preventDefault();
-        setBusy(true);
-        try {
-            if (isNew) {
-                await signUp({ email, password, role: 'landlord', then: 'post' });
-                setSent(true);
-                return;
-            } else {
-                const { error } = await (await getClient()).auth.signInWithPassword({ email, password });
-                if (error) throw error;
-                track('login', { role: 'landlord' });
-            }
-            // The page reads the new session as it loads; the draft is kept in this browser.
-            window.location.reload();
-        } catch (err) {
-            const status = (err as { status?: number }).status;
-            toast.error(isNew ? (err as Error).message : status === 429 ? 'Too many tries. Wait a few minutes and try again.' : 'Incorrect email or password.');
-        } finally { setBusy(false); }
-    };
-
-    if (sent) {
-        return (
-            <div className="card p-6">
-                <CheckEmail email={email}>Open it on this phone or computer. Your flat is saved here, ready to post.</CheckEmail>
-            </div>
-        );
-    }
-    return (
-        <form onSubmit={submit} className="card p-6">
-            <h2 className="text-title-3">{isNew ? 'Last step: an account' : 'Sign in'}</h2>
-            <p className="mt-1 text-callout text-label-2">So only you can take your flat down. What you typed is kept.</p>
-            <label htmlFor={`pf-email-${id}`} className="field-label mt-5">Email</label>
-            <input id={`pf-email-${id}`} type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="field" />
-            <label htmlFor={`pf-pass-${id}`} className="field-label mt-4">Password</label>
-            <input id={`pf-pass-${id}`} type="password" required minLength={6} autoComplete={isNew ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} className="field" />
-            <button type="submit" disabled={busy} className="btn btn-primary mt-5 w-full">{busy ? 'One moment…' : isNew ? 'Create account' : 'Sign in'}</button>
-            <button type="button" onClick={() => setIsNew(!isNew)} className="link mt-4 text-callout">{isNew ? 'I have an account' : 'I need an account'}</button>
-        </form>
     );
 }

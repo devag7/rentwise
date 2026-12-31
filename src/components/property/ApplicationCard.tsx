@@ -7,18 +7,19 @@ import toast from 'react-hot-toast';
 import { useAppContext } from '@/components/providers/AppContext';
 import { track } from '@/utils/analytics';
 import { ArrowSquareOut, X } from '@phosphor-icons/react';
-import { isBuildingPage, sourceSite } from '@/utils/display';
+import { isBuildingPage, lister, siteOf, sourceSite } from '@/utils/display';
 
 interface Props {
     property_id: number;
     landlord_id: string | null;
     source?: string;
     source_url?: string;
+    listed_by?: string | null;
 }
 
 const MAX_KYC_BYTES = 2 * 1024 * 1024;
 
-export default function ApplicationCard({ property_id, landlord_id, source, source_url }: Props) {
+export default function ApplicationCard({ property_id, landlord_id, source, source_url, listed_by }: Props) {
     const buildingPage = isBuildingPage(source_url);
     const site = sourceSite(source, source_url);
     const { user, role } = useAppContext();
@@ -106,7 +107,7 @@ export default function ApplicationCard({ property_id, landlord_id, source, sour
                                 onClick={() => track('source_clicked', { property_id })}
                                 className="btn btn-primary w-full max-lg:hidden"
                             >
-                                {buildingPage ? 'See the building' : 'Contact on'} {site}
+                                {buildingPage ? 'See the building on' : 'Contact on'} {site}
                                 <ArrowSquareOut size={18} aria-hidden />
                                 <span className="sr-only">(opens in a new tab)</span>
                             </a>
@@ -114,7 +115,7 @@ export default function ApplicationCard({ property_id, landlord_id, source, sour
                         <p className="text-footnote text-label-2">
                             {buildingPage
                                 ? `${site} opens the building's page, with the flats on offer there.`
-                                : `The owner's number and visits are on ${site}. It may ask you to log in.`}
+                                : siteOf(source, source_url)?.who ?? `The owner's number and visits are on ${site}. It may ask you to log in.`}
                         </p>
                     </>
                 ) : role === 'landlord' ? (
@@ -129,7 +130,7 @@ export default function ApplicationCard({ property_id, landlord_id, source, sour
                         </button>
                         {landlord_id && (
                             <Link href={`/messages?user=${landlord_id}`} className="btn btn-secondary w-full">
-                                Message landlord
+                                Message the {lister(listed_by).who}
                             </Link>
                         )}
                         {landlord_id && (user ? (
@@ -139,6 +140,7 @@ export default function ApplicationCard({ property_id, landlord_id, source, sour
                         ) : (
                             <Link href="/login/tenant" className="link mx-auto mt-1 text-callout">Log in to see the phone number</Link>
                         ))}
+                        <p className="mt-1 text-center text-footnote text-label-2">{lister(listed_by).line}</p>
                     </>
                 )}
             </div>

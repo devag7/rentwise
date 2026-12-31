@@ -239,7 +239,8 @@ revoke execute on function public.drop_source(text) from public, anon, authentic
 
 -- Areas these sites list that the table has no name for yet.
 insert into public.areas (name)
-select n from (values ('Old Madras Road'), ('Rajajinagar'), ('Nandi Hills'), ('Hosa Road'), ('Balagere'), ('Kothanur')) v (n)
+select n from (values ('Old Madras Road'), ('Rajajinagar'), ('Nandi Hills'), ('Hosa Road'), ('Balagere'), ('Kothanur'),
+    ('Kasturi Nagar'), ('Bagalur'), ('Rajanukunte'), ('Budigere'), ('Cunningham Road')) v (n)
 where not exists (select 1 from public.areas a where lower(regexp_replace(a.name, '[^a-zA-Z0-9]', '', 'g')) = lower(replace(n, ' ', '')));
 
 commit;

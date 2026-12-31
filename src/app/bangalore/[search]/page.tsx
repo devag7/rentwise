@@ -6,8 +6,8 @@ import Container from '@/components/ui/Container';
 import { CITY_SEARCHES, MIN_FLATS, type CitySearch } from '@/utils/citySearches';
 import { parseFilters } from '@/utils/flatFilters';
 import { searchFlats } from '@/utils/flats';
-import { getCachedListedAreas, getCachedMarketStats } from '@/utils/cachedReads';
-import { areaSlug, BHK_TYPES, formatINR, marketKey } from '@/utils/market';
+import { getCachedMarketStats, getSearchAreas } from '@/utils/cachedReads';
+import { areaSlug, BHK_TYPES, formatINR, marketKey, newestAsOf, WINDOW } from '@/utils/market';
 import { BASE_URL, bhkSlug, formatDate, getCityStats, todayIST, type Bhk } from '../rent/_lib';
 import { Breadcrumbs, CheckCta, FaqSection, FlatGrid, JsonLd, breadcrumbJsonLd, faqJsonLd, type Faq } from '../rent/_ui';
 
@@ -45,12 +45,12 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
     const usual = s.size && city[s.size as Bhk];
     const n = total.toLocaleString('en-IN');
     return {
-        title: usual ? `${s.title}: ${n} flats, usually ${formatINR(usual.median)}` : `${s.title}: ${n} to let now`,
+        title: usual ? `${s.title}: ${total < MIN_FLATS ? '' : `${n} flats, `}usually ${formatINR(usual.median)}` : `${s.title}: ${n} to let now`,
         description: usual
-            ? `${n} ${s.size} flats to let in Bangalore now, with photos, deposit and maintenance. Half ask ${formatINR(usual.p25)} to ${formatINR(usual.p75)} a month. See the usual rent in each area. No login.`
+            ? `${total < MIN_FLATS ? `${s.size} flats in Bangalore by area` : `${n} ${s.size} flats to let in Bangalore now, with photos, deposit and maintenance`}. Half ask ${formatINR(usual.p25)} to ${formatINR(usual.p75)} a month. See the usual rent in each area. No login.`
             : `${n} flats to let now, with photos, deposit and maintenance, each compared with the usual rent in its area. Updated through the day. No login.`,
         alternates: { canonical: `/bangalore/${s.slug}` },
-        ...(total < MIN_FLATS ? { robots: { index: false, follow: true } } : {}),
+        ...(total < MIN_FLATS && !usual ? { robots: { index: false, follow: true } } : {}),
     };
 }
 
@@ -59,9 +59,9 @@ export default async function CitySearchPage({ params }: { params: Params }) {
     if (!s) notFound();
 
     const [{ flats, total }, city, stats, areas] = await Promise.all([
-        flatsFor(s), getCityStats(), getCachedMarketStats(), getCachedListedAreas(),
+        flatsFor(s), getCityStats(), getCachedMarketStats(), getSearchAreas(),
     ]);
-    const asOf = formatDate(todayIST());
+    const asOf = formatDate(newestAsOf(Object.values(stats)) ?? todayIST());
     const usual = s.size ? city[s.size as Bhk] : undefined;
 
     // Areas for this search, cheapest first: one size, or every size whose usual rent fits the budget.
@@ -84,7 +84,7 @@ export default async function CitySearchPage({ params }: { params: Params }) {
     if (usual) {
         faqs.push({
             q: `What is the usual rent for a ${s.size} in Bangalore?`,
-            a: `The median asking rent for a ${s.size} in Bangalore is ${formatINR(usual.median)} a month, and half ask between ${formatINR(usual.p25)} and ${formatINR(usual.p75)}, from ${usual.count.toLocaleString('en-IN')} flats to let on ${asOf}.`,
+            a: `The median asking rent for a ${s.size} in Bangalore is ${formatINR(usual.median)} a month, and half ask between ${formatINR(usual.p25)} and ${formatINR(usual.p75)}, from ${usual.count.toLocaleString('en-IN')} flats ${WINDOW}, to ${asOf}.`,
         });
     }
     if (ranked.length >= 3) {
@@ -92,7 +92,7 @@ export default async function CitySearchPage({ params }: { params: Params }) {
             q: s.size
                 ? `Where in Bangalore is a ${s.size} cheapest?`
                 : `Which Bangalore areas have a usual rent below ${formatINR(s.max!)}?`,
-            a: `${s.size ? 'The lowest usual rents are' : 'The usual rent fits for a'} ${s.size ? 'in ' : ''}${ranked.slice(0, 5).map(where).join(', ')}, as of ${asOf}. Only sizes with at least three flats to let in an area are counted.`,
+            a: `${s.size ? 'The lowest usual rents are' : 'The usual rent fits for a'} ${s.size ? 'in ' : ''}${ranked.slice(0, 5).map(where).join(', ')}, as of ${asOf}. Only sizes with at least three flats in an area to compare are counted.`,
         });
     }
 

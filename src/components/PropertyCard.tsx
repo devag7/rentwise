@@ -10,7 +10,7 @@ import { loadSavedIds, setSaved } from '@/utils/favorites';
 import { toggleSavedFlat, useSavedFlats } from '@/utils/savedFlats';
 import { track } from '@/utils/analytics';
 import PhotoStrip from '@/components/PhotoStrip';
-import { listingPhotos, listingTitle, sourceSite, suitsLine } from '@/utils/display';
+import { listingPhotos, listingTitle, noPhotos, siteOf, suitsLine } from '@/utils/display';
 
 export interface Property {
     property_id: number;
@@ -51,6 +51,9 @@ export interface Property {
     comps?: number | null;
     /** Photos on the listing, when `image_url` holds only the first few. */
     photo_count?: number;
+    /** From phase 26 on: who posted it here, and how many like it the same building has. */
+    listed_by?: string | null;
+    units?: number | null;
     /** "Seen today" */
     seen?: string | null;
 }
@@ -100,7 +103,7 @@ export default function PropertyCard({
     const heading = kind && title.endsWith(` in ${property.area_name}`)
         ? `${property.property_type}${/^(Flat|Studio)$/.test(kind) ? '' : ` ${kind.toLowerCase()}`} in ${property.area_name}`
         : null;
-    const site = sourceSite(property.source, property.source_url);
+    const broker = siteOf(property.source, property.source_url)?.broker;
     const months = property.deposit && property.rent ? Math.round((property.deposit / property.rent) * 2) / 2 : null;
     const maintenance = property.maintenance_included ? 'maintenance included'
         : property.maintenance ? `+ ${formatINR(property.maintenance)} maintenance` : null;
@@ -119,10 +122,10 @@ export default function PropertyCard({
                 alt={`${property.property_type} in ${property.area_name}`}
                 href={`/properties/${property.property_id}`}
                 priority={priority}
-                noPhotoText={`No photos on ${site === 'Listed by owner' ? 'this listing' : site}`}
+                noPhotoText={noPhotos(property.source, property.source_url)}
             />
 
-            <div className="flex flex-grow flex-col p-4">
+            <div className={`flex flex-col p-4 ${listingPhotos(property.image_url).length ? 'flex-grow' : ''}`}>
                 <div className="flex items-start justify-between gap-3">
                     <p className="min-w-0">
                         <span className="price text-[1.5rem] leading-tight">{formatINR(property.rent)}</span>
@@ -146,6 +149,8 @@ export default function PropertyCard({
                     </Link>
                 </h3>
                 <p className="mt-0.5 text-footnote text-label-2">{!heading && <>{property.area_name}<br /></>}<span className="num">{facts}</span></p>
+                {(property.units ?? 0) > 1 && <p className="mt-1 text-footnote text-label-2 num">{property.units} flats at this rent in the building</p>}
+                {broker && <p className="mt-1 text-footnote font-semibold">{broker}</p>}
                 {suits && <p className="mt-1 text-footnote text-label-2">{suits}</p>}
 
                 <div className="mt-auto flex items-baseline justify-between gap-3 pt-3 text-footnote">

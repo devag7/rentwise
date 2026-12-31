@@ -41,6 +41,7 @@ interface Listing {
     property_type: string | null;
     area_id: number;
     created_at: string;
+    source_url: string | null;
 }
 
 const esc = (s: string) =>
@@ -87,7 +88,7 @@ Deno.serve(async (req) => {
 
     async function newListingsFor(w: Watch): Promise<Listing[]> {
         let q = sb.from('properties')
-            .select('property_id, address, rent, property_type, area_id, created_at')
+            .select('property_id, address, rent, property_type, area_id, created_at, source_url')
             .eq('is_active', true)
             .eq('area_id', w.area_id!)
             .gt('created_at', w.last_notified_at ?? w.created_at)
@@ -124,11 +125,13 @@ Deno.serve(async (req) => {
             const price = med
                 ? `${inr(l.rent)} <span style="color:#666">vs ${inr(med)} median</span>`
                 : inr(l.rent);
+            // As on the site: a fee is named before the flat is opened.
+            const fee = /homeraaga/.test(l.source_url ?? '') ? 'Broker’s fee: 1 month + GST' : /addressadvisors/.test(l.source_url ?? '') ? 'Broker’s fee: ask first' : '';
             const title = [l.property_type, area].filter(Boolean).join(' · ');
             return `<tr><td style="padding:12px 0;border-bottom:1px solid #eee">
 <a href="${site}/properties/${l.property_id}?${UTM}" style="color:#111;font-weight:600;text-decoration:none">${esc(title || 'New listing')}</a><br>
 <span style="color:#444;font-size:14px">${esc(l.address ?? '')}</span><br>
-<span style="font-size:15px">${price}</span></td></tr>`;
+<span style="font-size:15px">${price}</span>${fee ? `<br><span style="font-size:14px;font-weight:600">${fee}</span>` : ''}</td></tr>`;
         }).join('\n');
 
         const unsubLinks = watches.map((w) => {
