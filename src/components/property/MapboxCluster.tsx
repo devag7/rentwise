@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { MapTrifold, X } from '@phosphor-icons/react';
 import { formatINR } from '@/utils/market';
 import { listingPhoto, listingTitle } from '@/utils/display';
+import { AREA_MIDDLE } from '@/utils/areaMiddle';
 
 interface Props {
     properties: Property[];
@@ -38,20 +39,6 @@ function groupPins(pins: Pin[], zoom: number): Group[] {
     return groups;
 }
 
-// Fixed coordinates for Bangalore areas to avoid live Geocoding API costs
-const areaCoordinates: Record<string, [number, number]> = {
-    'Indiranagar': [77.6411, 12.9783],
-    'Koramangala': [77.6271, 12.9279],
-    'Whitefield': [77.7499, 12.9698],
-    'HSR Layout': [77.6387, 12.9121],
-    'Marathahalli': [77.6974, 12.9569],
-    'Bellandur': [77.6688, 12.9304],
-    'Jayanagar': [77.5806, 12.9298],
-    'BTM Layout': [77.6101, 12.9165],
-    'Electronic City': [77.6662, 12.8399],
-    'Banashankari': [77.5670, 12.9152],
-};
-
 /** ₹42k, ₹1.2L: short enough for a pin. */
 const shortRent = (n: number) => (n >= 100000 ? `₹${(n / 100000).toFixed(1).replace('.0', '')}L` : `₹${Math.round(n / 1000)}k`);
 
@@ -69,26 +56,14 @@ export default function MapboxCluster({ properties }: Props) {
     const [zoom, setZoom] = useState(11);
     const selectedProperty = picked?.pins[picked.at] ?? null;
 
-    // Prefer real scraped coordinates; fall back to area-center with a
-    // deterministic offset only when a listing has no lat/lng.
-    const mapData = useMemo((): Pin[] => {
-        return properties.map((p, idx) => {
-            if (p.latitude && p.longitude) {
-                return { ...p, exact: true, longitude: p.longitude, latitude: p.latitude };
-            }
-            const baseCoords = areaCoordinates[p.area_name] || [77.5946, 12.9716]; // Default to Bangalore center
-            const seed = (p.property_id ?? idx) * 2654435761 % 1000;
-            const offsetLon = ((seed % 100) / 100 - 0.5) * 0.01;
-            const offsetLat = ((Math.floor(seed / 100) % 100) / 100 - 0.5) * 0.01;
-
-            return {
-                ...p,
-                exact: false,
-                longitude: baseCoords[0] + offsetLon,
-                latitude: baseCoords[1] + offsetLat
-            };
-        });
-    }, [properties]);
+    // A flat with no place of its own goes to the middle of its area, and says so.
+    // One in an area we can't place stays off the map rather than somewhere wrong.
+    const mapData = useMemo((): Pin[] => properties.flatMap((p): Pin[] => {
+        if (p.latitude && p.longitude) return [{ ...p, exact: true, longitude: p.longitude, latitude: p.latitude }];
+        const middle = AREA_MIDDLE[p.area_name];
+        return middle ? [{ ...p, exact: false, longitude: middle[0], latitude: middle[1] }] : [];
+    }), [properties]);
+    const unplaced = properties.length - mapData.length;
 
     // Open zoomed to the flats shown, not a fixed city-centre view.
     const bounds = useMemo((): [[number, number], [number, number]] | null => {
@@ -101,7 +76,8 @@ export default function MapboxCluster({ properties }: Props) {
 
     const map = useRef<MapRef>(null);
     const open = (g: Group) => {
-        if (g.pins.length > 1 && zoom < STREET_ZOOM) {
+        const apart = g.pins.some((p) => p.longitude !== g.pins[0].longitude || p.latitude !== g.pins[0].latitude);
+        if (apart && zoom < STREET_ZOOM) {
             setPicked(null);
             map.current?.flyTo({ center: [g.longitude, g.latitude], zoom: Math.min(zoom + 2, STREET_ZOOM), duration: 500 });
         } else setPicked({ pins: g.pins, at: 0 });
@@ -114,15 +90,16 @@ export default function MapboxCluster({ properties }: Props) {
         return (
             <div className="flex min-h-[500px] w-full flex-col items-center justify-center rounded-[var(--radius-panel)] bg-surface-2 p-8 text-center">
                 <MapTrifold size={36} aria-hidden className="mb-3 text-label-2" />
-                <h3 className="text-title-3">No flats to show on the map</h3>
+                <h3 className="text-title-3">{unplaced ? 'These flats have no place on the map' : 'No flats to show on the map'}</h3>
                 <p className="mt-2 max-w-md text-label-2">
-                    Try fewer filters to see more flats.
+                    {unplaced ? 'Their listings don’t say where they are beyond the area. The list shows them all.' : 'Try fewer filters to see more flats.'}
                 </p>
             </div>
         );
     }
 
     return (
+        <>
         <div className="rw-map relative h-[calc(100svh-11rem)] min-h-[420px] w-full overflow-hidden rounded-[var(--radius-card)] shadow-card sm:h-[600px]">
             <Map
                 ref={map}
@@ -186,7 +163,7 @@ export default function MapboxCluster({ properties }: Props) {
                                 <p className="truncate text-callout">{selectedProperty.society || listingTitle(selectedProperty.address, selectedProperty.area_name)}</p>
                                 <p className="truncate text-footnote text-label-2">
                                     {selectedProperty.property_type}, {selectedProperty.area_name}
-                                    {selectedProperty.exact ? '' : ' (approximate place)'}
+                                    {selectedProperty.exact ? '' : ' (shown in the middle of the area)'}
                                 </p>
                                 <Link href={`/properties/${selectedProperty.property_id}`} className="btn btn-primary btn-sm mt-2.5 w-full">
                                     View flat
@@ -227,5 +204,7 @@ export default function MapboxCluster({ properties }: Props) {
                 }
             `}</style>
         </div>
+        {unplaced > 0 && <p className="mt-3 text-footnote text-label-2 num">{unplaced} more {unplaced === 1 ? 'flat is' : 'flats are'} only in the list: {unplaced === 1 ? 'its listing doesn’t' : 'their listings don’t'} say where {unplaced === 1 ? 'it is' : 'they are'}.</p>}
+        </>
     );
 }

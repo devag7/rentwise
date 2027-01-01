@@ -40,8 +40,8 @@ export default async function Home() {
     return once(`b:${p.society ?? p.source_url ?? p.address}`, 1) && once(`a:${p.area_id}`, 2);
   }).slice(0, 8);
   const deals = varied(below.flats);
-  // With no bargains, still show what there is.
-  const now = deals.length ? [] : varied((await searchFlats(parseFilters(() => null))).flats);
+  // With few bargains, still show what there is.
+  const now = deals.length >= 4 ? [] : varied((await searchFlats(parseFilters(() => null))).flats);
 
   return (
     <>

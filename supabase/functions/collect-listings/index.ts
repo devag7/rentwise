@@ -5,6 +5,7 @@
  *
  * POST {"source": "kots"}            read it and update the flats
  * POST {"source": "kots", "dry": 1}  read it and only say what was found
+ * POST {"source": "helium", "ahead": 1}  read the share of a later day, to fill a new source at once
  *
  * Polite by design: robots.txt is read first and obeyed, one request at a time
  * with a pause between, and a refusal (401, 403, 429, a bot check) stops the run
@@ -53,7 +54,7 @@ const same = (a: { area_id: number | null; property_type: string; rent: number; 
 Deno.serve(async (req) => {
     const denied = requireServiceRole(req);
     if (denied) return denied;
-    const body = await req.json().catch(() => ({})) as { source?: string; dry?: unknown };
+    const body = await req.json().catch(() => ({})) as { source?: string; dry?: unknown; ahead?: unknown };
     const source = SOURCES.find((s) => s.key === body.source);
     if (!source) return json({ error: `source must be one of ${SOURCES.map((s) => s.key).join(', ')}` }, 400);
 
@@ -65,7 +66,7 @@ Deno.serve(async (req) => {
     const note = (patch: Record<string, unknown>) => sb.from('listing_sources').update({ last_run: new Date().toISOString(), ...patch }).eq('key', source.key);
     try {
         const { get, reads } = await reader(source);
-        const { flats, keep = [], skipped } = await source.collect(get, new Date());
+        const { flats, keep = [], skipped } = await source.collect(get, new Date(Date.now() + Math.min(Math.max(Number(body.ahead) || 0, 0), 14) * 86_400_000));
         if (body.dry) return json({ source: source.key, reads: reads(), found: flats.length, skipped, flats });
 
         const areas = await AreaIndex.load(sb);

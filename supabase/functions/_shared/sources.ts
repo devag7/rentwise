@@ -1,6 +1,6 @@
 /**
  * Sites whose rental lists RentWise reads by itself, and how to read each one.
- * Their terms were checked on 31 Dec 2026: none forbids it and none grants it, so
+ * Their terms were checked on 31 Dec 2026 and 1 Jan 2027: none forbids it and none grants it, so
  * only facts are taken (rent, size, area) with a link back. Never photos, text,
  * names or phone numbers. A site that objects or blocks us is switched off in
  * public.listing_sources. The parsing here has no imports beyond flatPost.ts and
@@ -230,7 +230,62 @@ const housingbangalore: Source = {
     },
 };
 
-export const SOURCES: Source[] = [kots, homeraaga, addressadvisors, housingbangalore];
+// ─── Helium: lets gated homes for their owners ──────────────────────────────
+// Its sitemap marks the homes still to let (checked daily, priority 0.8) apart
+// from the ones already let (weekly, 0.5), so one read a day shows what has gone.
+
+export interface HeliumHome { path: string; id: string; changed: number }
+
+/** The homes its sitemap says are still to let, the latest change first. */
+export function heliumOpen(xml: string): HeliumHome[] {
+    return [...xml.matchAll(/<url>([\s\S]*?)<\/url>/g)].flatMap(([, u]) => {
+        const path = u.match(/<loc>\s*https:\/\/helium\.in(\/homes\/[\w-]+)\s*<\/loc>/)?.[1];
+        const id = path?.split(/[/-]/).pop();
+        if (!path || !id || !/<changefreq>\s*daily/.test(u)) return [];
+        return [{ path, id, changed: Date.parse(u.match(/<lastmod>\s*([^<\s]+)/)?.[1] ?? '') || 0 }];
+    }).sort((a, b) => b.changed - a.changed);
+}
+
+/** "3 BHK, 1,750 sq ft, floor 1 of 10 in Galaxy Orchid Park, Seegehalli for ₹46,000/month." */
+export function heliumPage(home: HeliumHome, html: string, c = count()): Found | null {
+    if (!html) return null;
+    const title = plain(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? '').trim();
+    if (/^rented\b/i.test(title)) { c.skip('let'); return null; }
+    const tag = html.match(/<meta[^>]*name="description"[^>]*>/i)?.[0] ?? '';
+    const about = plain(tag.match(/content="([^"]*)"/i)?.[1] ?? '');
+    const type = title.match(/^([1-9])(?:\.5)?\s*BHK/i)?.[1];
+    const rent = parseInt((title.match(/₹\s*([\d,]+)\s*$/)?.[1] ?? '').replace(/,/g, ''), 10);
+    // "... in Adarsh Palm Meadows, Whitefield – ₹1,80,000"
+    const area = title.replace(/\s*[–-]\s*₹.*$/, '').split(',').pop()?.trim();
+    if (!type || !sane(rent) || !area) { c.skip('no rent or size'); return null; }
+    const sqft = parseInt((about.match(/([\d,]+)\s*sq\.?\s*ft/i)?.[1] ?? '').replace(/,/g, ''), 10) || null;
+    return { id: `helium-${home.id}`, areas: [spelt(area)], kind: kindOf(title), type: `${type}BHK`, rent, sqft, url: `https://helium.in${home.path}` };
+}
+
+/** At a read every second and a half, as many as fit in one run. */
+const HELIUM_PER_DAY = 60;
+const helium: Source = {
+    key: 'helium', name: 'Helium', origin: 'https://helium.in',
+    async collect(get, today) {
+        const c = count();
+        const open = heliumOpen(await get('/sitemap.xml'));
+        // What changed in the last two days first, then the rest in turn, a share a day.
+        const fresh = open.filter((h) => today.getTime() - h.changed < 2 * DAY).slice(0, HELIUM_PER_DAY);
+        const rest = open.filter((h) => !fresh.includes(h)).sort((a, b) => a.id.localeCompare(b.id));
+        const room = Math.max(10, HELIUM_PER_DAY - fresh.length);
+        const parts = Math.max(1, Math.ceil(rest.length / room));
+        const turn = Math.floor(today.getTime() / DAY) % parts;
+        const flats: Found[] = [], keep: string[] = [];
+        for (const h of [...fresh, ...rest.filter((_, i) => i % parts === turn)]) {
+            const f = heliumPage(h, await get(h.path), c);
+            if (f) flats.push(f);
+        }
+        for (const [i, h] of rest.entries()) if (i % parts !== turn) keep.push(`helium-${h.id}`);
+        return { flats, keep, skipped: c.skipped };
+    },
+};
+
+export const SOURCES: Source[] = [kots, homeraaga, addressadvisors, housingbangalore, helium];
 
 /**
  * May a crawler without a name of its own read this path? The longest matching

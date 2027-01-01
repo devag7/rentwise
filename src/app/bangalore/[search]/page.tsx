@@ -47,8 +47,8 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
     return {
         title: usual ? `${s.title}: ${total < MIN_FLATS ? '' : `${n} flats, `}usually ${formatINR(usual.median)}` : `${s.title}: ${n} to let now`,
         description: usual
-            ? `${total < MIN_FLATS ? `${s.size} flats in Bangalore by area` : `${n} ${s.size} flats to let in Bangalore now, with photos, deposit and maintenance`}. Half ask ${formatINR(usual.p25)} to ${formatINR(usual.p75)} a month. See the usual rent in each area. No login.`
-            : `${n} flats to let now, with photos, deposit and maintenance, each compared with the usual rent in its area. Updated through the day. No login.`,
+            ? `${total < MIN_FLATS ? `${s.size} flats in Bangalore by area` : `${n} ${s.size} flats to let in Bangalore now, each compared with the usual rent`}. Half ask ${formatINR(usual.p25)} to ${formatINR(usual.p75)} a month. See the usual rent in each area. No login.`
+            : `${n} flats to let now, each compared with the usual rent in its area. Updated through the day. No login.`,
         alternates: { canonical: `/bangalore/${s.slug}` },
         ...(total < MIN_FLATS && !usual ? { robots: { index: false, follow: true } } : {}),
     };

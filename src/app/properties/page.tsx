@@ -9,6 +9,7 @@ import WatchArea from '@/components/WatchArea';
 import { areaSlug, BHK_TYPES, formatINR, marketKey, type MarketStatsMap } from '@/utils/market';
 import { describeSearch, parseFilters } from '@/utils/flatFilters';
 import { searchFlats } from '@/utils/flats';
+import { kmBetween } from '@/utils/areaMiddle';
 import { getCachedMarketStats, getSearchAreas } from '@/utils/cachedReads';
 
 type Params = { [key: string]: string | string[] | undefined };
@@ -17,7 +18,7 @@ const reader = (params: Params) => (k: string) => { const v = params[k]; return 
 export const metadata: Metadata = {
     title: 'Flats and houses for rent in Bangalore, with the usual rent on each',
     description:
-        'Browse Bangalore flats and houses for rent by area, budget and size. Each one shows its photos, deposit and maintenance, and how its rent compares with similar flats nearby. Free, no login.',
+        'Browse Bangalore flats and houses for rent by area, budget and size. Each one shows how its rent compares with similar flats nearby, and links to its own listing. Free, no login.',
     alternates: { canonical: '/properties' },
 };
 
@@ -39,7 +40,9 @@ export default async function Properties({ searchParams }: { searchParams: Promi
     const slug = area && areaSlug(area.name);
     // Nothing to show: say what this would usually rent for, and where there are flats.
     const usual = area ? BHK_TYPES.filter((t) => !filters.sizes.length || filters.sizes.includes(t)).flatMap((t) => { const m = stats[marketKey(area.area_id, t)]; return m ? [`${t} ${formatINR(m.median)}`] : []; }) : [];
-    const busiest = flats.length ? [] : areas.filter((a) => a.flats > 0 && a.area_id !== filters.area).sort((a, b) => b.flats - a.flats).slice(0, 8);
+    const others = flats.length ? [] : areas.filter((a) => a.flats > 0 && a.area_id !== filters.area).sort((a, b) => b.flats - a.flats);
+    const near = area ? others.flatMap((a) => { const km = kmBetween(area.name, a.name); return km != null && km < 8 ? [{ ...a, km }] : []; }).sort((a, b) => a.km - b.km) : [];
+    const instead = (near.length >= 2 ? near : others).slice(0, 8);
     const narrowed = Object.keys(params).some((k) => !['view', 'sort_by', 'page', 'area_id'].includes(k));
 
     const href = (changes: Record<string, string | null>) => {
@@ -84,11 +87,11 @@ export default async function Properties({ searchParams }: { searchParams: Promi
                             <a href="#alerts" className={`btn ${narrowed ? 'btn-secondary' : 'btn-primary'}`}>Email me</a>
                             <Link href="/leaving-your-flat" className="btn btn-secondary">Leaving a flat? Post it</Link>
                         </div>
-                        {busiest.length > 0 && (
+                        {instead.length > 0 && (
                             <div className="mx-auto mt-8 max-w-2xl">
-                                <p className="text-callout font-semibold">Flats to let now in</p>
+                                <p className="text-callout font-semibold">{near.length >= 2 ? `Flats to let now near ${area!.name}` : 'Flats to let now in'}</p>
                                 <ul className="mt-3 flex flex-wrap justify-center gap-2">
-                                    {busiest.map((a) => <li key={a.area_id}><Link href={`/properties?area_id=${a.area_id}`} prefetch={false} className="toggle num">{a.name} ({a.flats})</Link></li>)}
+                                    {instead.map((a) => <li key={a.area_id}><Link href={`/properties?area_id=${a.area_id}`} prefetch={false} className="toggle num">{a.name} ({a.flats})</Link></li>)}
                                 </ul>
                             </div>
                         )}

@@ -90,6 +90,7 @@ const SITES: Site[] = [
     { name: 'HomeRaaga', at: /homeraaga/i, brokerage: '1 month’s rent + GST', broker: 'Broker’s fee: 1 month + GST', who: 'HomeRaaga is a broker, so you pay it a fee if you take the flat. Photos and visits are on its site.' },
     { name: 'Address Advisors', at: /addressadvisors/i, brokerage: 'Ask before you visit', broker: 'Broker’s fee: ask first', who: 'Address Advisors is a broker. Ask what it charges before you visit. The photos are on its site.' },
     { name: 'HousingBangalore', at: /housingbangalore/i, brokerage: 'None, the post says', who: 'The owner’s photos and number are in their post on HousingBangalore.' },
+    { name: 'Helium', at: /helium\.in/i, brokerage: 'Ask before you visit', who: 'Helium lets this home for its owner. Photos and visits are on its own site, which doesn’t say if you pay it a fee.' },
 ];
 
 /** The site a scraped flat came from, or null for one listed on RentWise. */

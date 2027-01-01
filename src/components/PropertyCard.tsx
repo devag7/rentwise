@@ -10,6 +10,7 @@ import { loadSavedIds, setSaved } from '@/utils/favorites';
 import { toggleSavedFlat, useSavedFlats } from '@/utils/savedFlats';
 import { track } from '@/utils/analytics';
 import PhotoStrip from '@/components/PhotoStrip';
+import MarketBar from '@/components/ui/MarketBar';
 import { listingPhotos, listingTitle, noPhotos, siteOf, suitsLine } from '@/utils/display';
 
 export interface Property {
@@ -48,6 +49,8 @@ export interface Property {
     available_from?: string | null;
     /** The flat's market, when the query already joined it. */
     median?: number | null;
+    p25?: number | null;
+    p75?: number | null;
     comps?: number | null;
     /** Photos on the listing, when `image_url` holds only the first few. */
     photo_count?: number;
@@ -94,7 +97,7 @@ export default function PropertyCard({
     };
 
     // Comps-based verdict only. No comps → no verdict (never a guessed number).
-    const stat = marketStat ?? (property.median ? { median: property.median, count: property.comps ?? 0 } : undefined);
+    const stat = marketStat ?? (property.median ? { median: property.median, p25: property.p25 ?? undefined, p75: property.p75 ?? undefined, count: property.comps ?? 0 } : undefined);
     const verdict = getVerdict(property.rent, stat);
     const gap = verdict ? Math.abs(property.rent - verdict.median) : 0;
     const title = property.society || listingTitle(property.address, property.area_name);
@@ -114,18 +117,30 @@ export default function PropertyCard({
     ].filter(Boolean).join(', ');
     const suits = suitsLine(property.tenants);
 
+    const photos = listingPhotos(property.image_url);
+    const noPhotoText = noPhotos(property.source, property.source_url);
+
     return (
         <article className="property-card card pressable group relative flex h-full flex-col overflow-hidden">
-            <PhotoStrip
-                photos={listingPhotos(property.image_url)}
-                total={property.photo_count}
-                alt={`${property.property_type} in ${property.area_name}`}
-                href={`/properties/${property.property_id}`}
-                priority={priority}
-                noPhotoText={noPhotos(property.source, property.source_url)}
-            />
+            {!photos.length && verdict && stat?.p25 != null && stat.p75 != null ? (
+                // No photos to show here, so show what we do know: where this rent sits among similar flats.
+                <div className="flex grow flex-col justify-center bg-surface-2 px-4 pb-3 pt-3.5">
+                    <p className="text-footnote font-semibold">{property.property_type} rents in {property.area_name}</p>
+                    <MarketBar median={stat.median} p25={stat.p25} p75={stat.p75} rent={verdict.percent < 75 ? property.rent : null} count={stat.count} />
+                    <p className="mt-2 text-footnote text-label-2">{noPhotoText}</p>
+                </div>
+            ) : (
+                <PhotoStrip
+                    photos={photos}
+                    total={property.photo_count}
+                    alt={`${property.property_type} in ${property.area_name}`}
+                    href={`/properties/${property.property_id}`}
+                    priority={priority}
+                    noPhotoText={noPhotoText}
+                />
+            )}
 
-            <div className={`flex flex-col p-4 ${listingPhotos(property.image_url).length ? 'flex-grow' : ''}`}>
+            <div className={`flex flex-col p-4 ${photos.length ? 'flex-grow' : ''}`}>
                 <div className="flex items-start justify-between gap-3">
                     <p className="min-w-0">
                         <span className="price text-[1.5rem] leading-tight">{formatINR(property.rent)}</span>
