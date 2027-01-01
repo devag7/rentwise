@@ -40,7 +40,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
     return {
         title: `Flats and houses for rent in ${area.name}, Bangalore: ${parts.slice(-2).join(', ')}`,
         description:
-            `Flats to let in ${area.name} now, with photos and deposit. Usual rents there: ${parts.join(', ')}, ` +
+            `Flats to let in ${area.name} now. Usual rents there: ${parts.join(', ')}, ` +
             `from flats ${WINDOW}, with the range and the trend.`,
         alternates: { canonical },
         openGraph: { title: `Flats and houses for rent in ${area.name}, Bangalore`, url: `${BASE_URL}${canonical}` },

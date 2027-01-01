@@ -24,7 +24,7 @@ const LOCALITIES = new Set([
     'New Tippasandra', 'NGEF Layout', 'Old Airport Road', 'Old Madras Road', 'Padmanabhanagar', 'Panathur', 'Parappana Agrahara',
     'Peenya', 'Rachenahalli', 'Rajajinagar', 'Rajanukunte', 'Rajarajeshwari Nagar', 'Ramamurthy Nagar', 'Rayasandra',
     'RBI Layout', 'Richmond Town', 'RT Nagar', 'S.G. Palya', 'Sadashivanagar', 'Sanjaynagar', 'Sarjapur',
-    'Sarjapur Road', 'Sathanur', 'Shanthipura', 'Shivaji Nagar', 'Siddapura', 'Somasundarapalya',
+    'Sarjapur Road', 'Sathanur', 'Seegehalli', 'Shanthipura', 'Shivaji Nagar', 'Siddapura', 'Somasundarapalya',
     'Sudhama Nagar', 'Sultan Palya', 'Thanisandra', 'Thubarahalli', 'Tumkur Road', 'Uttarahalli', 'Varthur',
     'Veerasandra', 'Vidyaranyapura', 'Vijayanagar', 'Vimanapura', 'Whitefield', 'Wilson Garden', 'Yelahanka',
     'Yemalur', 'Yeshwanthpur',

@@ -14,7 +14,7 @@ import PhotoGallery from '@/components/property/PhotoGallery';
 import ReportListing from '@/components/property/ReportListing';
 import { createPublicClient, stopOnError } from '@/utils/supabase/public';
 import { areaSlug, getMarketStats, marketKey, getVerdict, formatINR, WINDOW } from '@/utils/market';
-import { lister, listingPhotos, listingTitle, noPhotos, siteOf, isBuildingPage, seenAgo, suitsLine } from '@/utils/display';
+import { lister, listingPhoto, listingPhotos, listingTitle, noPhotos, siteOf, isBuildingPage, seenAgo, suitsLine } from '@/utils/display';
 import MarketBar from '@/components/ui/MarketBar';
 import { ArrowSquareOut, WarningCircle } from '@phosphor-icons/react/dist/ssr';
 import { CARD_COLUMNS, toProperty, queryActive } from '@/utils/listings';
@@ -100,9 +100,13 @@ export default async function PropertyDetails({ params }: { params: Promise<{ id
         : undefined;
 
     const images = listingPhotos(property.image_url);
-    // Cheapest first, but only real alternatives: photos, and not a price that looks mislabelled.
+    // Cheapest first, but not a price that looks mislabelled. Flats with photos go first, and one
+    // building doesn't fill the row.
+    const shown = new Set([property.source_url]);
     const similar = ((similarData || []) as Record<string, unknown>[]).map(toProperty)
-        .filter((p) => p.property_id !== property.property_id && listingPhotos(p.image_url).length > 0 && (!stat || p.rent > stat.median * 0.4))
+        .filter((p) => p.property_id !== property.property_id && (!stat || p.rent > stat.median * 0.4))
+        .sort((a, b) => Number(!listingPhoto(a.image_url)) - Number(!listingPhoto(b.image_url)))
+        .filter((p) => !p.source_url || (!shown.has(p.source_url) && shown.add(p.source_url)))
         .slice(0, 4);
     const isActive = property.is_active !== false;
 
@@ -355,12 +359,17 @@ export default async function PropertyDetails({ params }: { params: Promise<{ id
                     </div>
                 </div>
 
-                {similar.length > 0 && (
+                {property.property_type && (
                     <section className="mt-16 sm:mt-20" aria-labelledby="similar-heading">
-                        <h2 id="similar-heading" className="text-title-1 text-balance">Other {property.property_type} flats in {property.area_name}</h2>
-                        <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-                            {similar.map(p => <PropertyCard key={p.property_id} property={p} marketStat={stat} />)}
-                        </div>
+                        <h2 id="similar-heading" className="text-title-1 text-balance">Other {property.property_type} flats{similar.length > 0 && ` in ${property.area_name}`}</h2>
+                        {similar.length > 0 ? (
+                            <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+                                {similar.map(p => <PropertyCard key={p.property_id} property={p} marketStat={stat} />)}
+                            </div>
+                        ) : <p className="mt-2 text-label-2">{isActive ? 'This is the only one' : 'There are none to let'} in {property.area_name} right now.</p>}
+                        <Link href={`/properties?property_type=${property.property_type}&max_rent=${Math.ceil((property.rent * 1.15) / 1000) * 1000}`} prefetch={false} className="link mt-5 inline-block num">
+                            All {property.property_type} flats in Bangalore up to {formatINR(Math.ceil((property.rent * 1.15) / 1000) * 1000)}
+                        </Link>
                     </section>
                 )}
 

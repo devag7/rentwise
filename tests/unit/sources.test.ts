@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addressAdvisorsPage, allowedByRobots, homeraagaPosts, housingBangalorePosts, kotsBuilding, SOURCES } from '../../supabase/functions/_shared/sources';
+import { addressAdvisorsPage, allowedByRobots, heliumOpen, heliumPage, homeraagaPosts, housingBangalorePosts, kotsBuilding, SOURCES } from '../../supabase/functions/_shared/sources';
 
 const TODAY = new Date('2026-12-31T06:00:00Z');
 
@@ -86,4 +86,38 @@ test('Address Advisors reads a share of its pages a day and keeps the rest', asy
     const r = await aa.collect(async (p) => { asked.push(p); return p === '/sitemap.xml' ? urls.map((u) => `<loc>https://residential.addressadvisors.com${u}</loc>`).join('') : ''; }, TODAY);
     assert.ok(asked.length <= 41);
     assert.equal(r.keep!.length + asked.length - 1, 100);
+});
+
+const heliumUrl = (path: string, freq: string, day = '2026-12-29') => `<url>\n<loc>https://helium.in${path}</loc>\n<lastmod>${day}T07:31:10.252Z</lastmod>\n<changefreq>${freq}</changefreq>\n<priority>0.8</priority>\n</url>`;
+
+test('Helium: its sitemap tells the homes still to let from the ones already let', () => {
+    const open = heliumOpen(`<urlset>${heliumUrl('/homes', 'weekly')}${heliumUrl('/homes?society=x-y', 'daily')}${heliumUrl('/homes/3-bhk-flat-for-rent-galaxy-orchid-park-seegehalli-GPneX', 'daily')}${heliumUrl('/homes/2-bhk-flat-for-rent-elv-kingsland-whitefield-8Bcvj', 'weekly')}${heliumUrl('/homes/2-bhk-flat-for-rent-x-varthur-AbCd1', 'daily', '2026-12-30')}</urlset>`);
+    assert.deepEqual(open.map((h) => h.id), ['AbCd1', 'GPneX']);
+    assert.equal(open[1].path, '/homes/3-bhk-flat-for-rent-galaxy-orchid-park-seegehalli-GPneX');
+});
+
+test('Helium: rent, size and area from the page’s own title and summary', () => {
+    const home = { path: '/homes/3-bhk-flat-for-rent-galaxy-orchid-park-seegehalli-GPneX', id: 'GPneX', changed: 0 };
+    const page = (title: string, about: string) => `<html><head><title>${title}</title><meta name="description" content="${about}"/></head></html>`;
+    assert.deepEqual(heliumPage(home, page('3 BHK Flat for Rent in Galaxy Orchid Park, Seegehalli – ₹46,000', '3 BHK, 1,750 sq ft, floor 1 of 10 in Galaxy Orchid Park, Seegehalli for ₹46,000/month.')), {
+        id: 'helium-GPneX', areas: ['Seegehalli'], kind: 'Flat', type: '3BHK', rent: 46000, sqft: 1750, url: `https://helium.in${home.path}`,
+    });
+    assert.equal(heliumPage(home, page('Rented: 4 BHK Flat for Rent in Adarsh Palm Meadows, Whitefield – ₹1,80,000', '')), null);
+    assert.equal(heliumPage(home, page('Home not found', '')), null);
+    assert.equal(heliumPage(home, ''), null);
+});
+
+test('Helium: a share of the homes is read each day and the rest are kept', async () => {
+    const ids = Array.from({ length: 150 }, (_, i) => `h${String(i).padStart(3, '0')}x`);
+    const xml = ids.map((id, i) => heliumUrl(`/homes/2-bhk-flat-for-rent-a-whitefield-${id}`, i < 140 ? 'daily' : 'weekly', i < 5 ? '2026-12-31' : '2026-11-01')).join('');
+    const helium = SOURCES.find((s) => s.key === 'helium')!;
+    const read = new Set<string>();
+    for (let day = 0; day < 3; day++) {
+        const asked: string[] = [];
+        const r = await helium.collect(async (p) => { asked.push(p); return p === '/sitemap.xml' ? xml : '<title>2 BHK Flat for Rent in A, Whitefield – ₹40,000</title>'; }, new Date(TODAY.getTime() + day * 86_400_000));
+        assert.ok(asked.length <= 61);
+        assert.equal(r.flats.length + r.keep!.length, 140);
+        r.flats.forEach((f) => read.add(f.id));
+    }
+    assert.equal(read.size, 140);
 });

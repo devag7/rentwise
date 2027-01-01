@@ -20,9 +20,7 @@ const CARD_PHOTOS = 6;
 const FLAT_COLUMNS =
     'property_id, area_id, area_name, address, society, property_type, rent, size, bathrooms, deposit, maintenance, ' +
     'maintenance_included, furnishing_status, floor, total_floors, tenants, available_from, latitude, longitude, ' +
-    'source, source_url, image_url, last_seen_at, median, comps, listed_by, units';
-/** Before phase 26 the view has neither of the last two. */
-const OLD_COLUMNS = FLAT_COLUMNS.replace(', listed_by, units', '');
+    'source, source_url, image_url, last_seen_at, median, p25, p75, comps, listed_by, units';
 
 /** Lettings that suit each kind of household. Owners name them this way. */
 const SUITS: Record<string, string[]> = {
@@ -42,8 +40,9 @@ function trimPhotos(p: Property): Property {
     return { ...p, image_url: all.slice(0, CARD_PHOTOS).join(','), photo_count: all.length, seen: seenAgo(p.last_seen_at, Date.now()) };
 }
 
-async function search(f: FlatFilters, limit: number, columns = FLAT_COLUMNS): Promise<SearchResult> {
-    let q = createPublicClient().from('live_flats').select(columns, { count: 'exact' });
+/** `mixed`: before phase 27 the view has no `turn` or `mix` to order by. */
+async function search(f: FlatFilters, limit: number, mixed = true): Promise<SearchResult> {
+    let q = createPublicClient().from('live_flats').select(FLAT_COLUMNS, { count: 'exact' });
     if (f.area) q = q.eq('area_id', f.area);
     if (f.sizes.length) q = q.in('property_type', f.sizes);
     if (f.min) q = q.gte('rent', f.min);
@@ -65,11 +64,14 @@ async function search(f: FlatFilters, limit: number, columns = FLAT_COLUMNS): Pr
     if (f.sort === 'price_asc') q = q.order('rent');
     else if (f.sort === 'price_desc') q = q.order('rent', { ascending: false });
     else if (f.sort === 'size_desc') q = q.order('size', { ascending: false, nullsFirst: false });
-    else if (f.sort !== 'recent') q = q.order('rank');
+    else if (f.sort !== 'recent') {
+        q = q.order('rank');
+        if (mixed) q = q.order('turn').order('mix');
+    }
     q = q.order('listed_at', { ascending: false }).order('property_id');
 
     const { data, count, error } = await q.limit(limit);
-    if (isMissingColumn(error) && columns !== OLD_COLUMNS) return search(f, limit, OLD_COLUMNS);
+    if (isMissingColumn(error) && mixed) return search(f, limit, false);
     if (isMissingRelation(error)) return searchRows(f, limit);
     stopOnError(error);
     const flats = ((data ?? []) as unknown as Property[]).map(trimPhotos);
@@ -118,9 +120,7 @@ async function searchRows(f: FlatFilters, limit: number): Promise<SearchResult> 
 
 async function byIds(ids: number[]): Promise<Property[]> {
     const supabase = createPublicClient();
-    const read = (columns: string) => supabase.from('live_flats').select(columns).in('property_id', ids);
-    let res = await read(FLAT_COLUMNS);
-    if (isMissingColumn(res.error)) res = await read(OLD_COLUMNS);
+    const res = await supabase.from('live_flats').select(FLAT_COLUMNS).in('property_id', ids);
     if (!res.error) return ((res.data ?? []) as unknown as Property[]).map(trimPhotos);
     if (!isMissingRelation(res.error)) stopOnError(res.error);
     const { data } = await queryActive((activeOnly) => {
