@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addressAdvisorsPage, allowedByRobots, heliumOpen, heliumPage, homeraagaPosts, housingBangalorePosts, kotsBuilding, SOURCES } from '../../supabase/functions/_shared/sources';
+import { addressAdvisorsPage, allowedByRobots, heliumOpen, heliumPage, homeraagaPosts, housingBangalorePosts, kotsBuilding, propHuntPage, SOURCES } from '../../supabase/functions/_shared/sources';
 
 const TODAY = new Date('2026-12-31T06:00:00Z');
 
@@ -120,4 +120,41 @@ test('Helium: a share of the homes is read each day and the rest are kept', asyn
         r.flats.forEach((f) => read.add(f.id));
     }
     assert.equal(read.size, 140);
+});
+
+/** A card as PropHunt writes it. Its page holds each one twice, for phones and for desktops. */
+const huntCard = (heading: string, building: string, rent: string, size: string, by: string, about = '') =>
+    `<div role="link"><h2>${heading}</h2><span>residential</span><p>${building}</p><div><p>${rent}</p><p>${size}</p><p>Semi Furnished</p></div><p>By <!-- -->${by}</p><p>${about}</p><button>Show on map</button><button>Call Agent</button></div>`;
+const hunt = (...cards: string[]) => `<html><head><script>{"data":"3 BHK Flat for Rent in Nowhere"}</script></head><body><h1>Flats for Rent in Bellandur</h1>${cards.join('')}${cards.join('')}</body></html>`;
+
+test('PropHunt: rent, size and area from the card, each home once', () => {
+    const c = { skipped: {} as Record<string, number>, skip(why: string) { this.skipped[why] = (this.skipped[why] ?? 0) + 1; } };
+    const homes = propHuntPage('/bangalore/flat-for-rent-in-bellandur', hunt(
+        huntCard('3 BHK Flat for Rent in Green Glen Layout', 'Sobha Hibiscus', '₹80K', '3 BHK', 'Agent • 18/12/2026', 'Bright 1,705 sq. ft home located in Bellandur, Bangalore at 80,500 a month'),
+        huntCard('Villa for Rent in Sarjapura Road', 'Adarsh Palm Retreat', '2.5 L + maintenance', '4 BHK', 'Owner • 30/12/2026'),
+        huntCard('2 BHK Independent House for Rent in Sultanpalya', '1st Cross 1st main KHB road', '25K', '2 BHK', 'Agent • 15/12/2026'),
+        huntCard('3 BHK Flat for Rent', 'Abodh Valmark', 'Call for Price', '3 BHK', 'Owner • 31/12/2026'),
+        huntCard('3 BHK Flat for Rent in Hebbal', 'Karle Zenith', '1 L', '3 BHK', 'Agent • 10/11/2026'),
+        huntCard('1 BHK Flat for Rent in RT Nagar', 'Near the library', '15 L', '1 BHK', 'Agent • 12/12/2026', '24-month lease amount'),
+        huntCard('2 BHK Flat for Rent in HSR Layout', 'NR Lake', '18K', '2 BHK', 'Agent • 20/12/2026', 'Single room for a flatmate'),
+        huntCard('2 BHK Flat for Rent in HSR Layout', 'Call 98450 12345', '40K', '2 BHK', 'Agent • 20/12/2026'),
+    ), TODAY, c);
+    const page = 'https://prophunt.ai/bangalore/flat-for-rent-in-bellandur#:~:text=';
+    assert.deepEqual(homes, [
+        { id: 'prophunt-sobha-hibiscus-3BHK-80500', areas: ['Green Glen Layout', 'Bellandur', 'Sobha Hibiscus'], kind: 'Flat', type: '3BHK', rent: 80500, sqft: 1705, url: `${page}Sobha%20Hibiscus` },
+        { id: 'prophunt-adarsh-palm-retreat-4BHK-250000', areas: ['Sarjapur Road', 'Adarsh Palm Retreat'], kind: 'Villa', type: '4BHK', rent: 250000, sqft: null, url: `${page}Adarsh%20Palm%20Retreat` },
+        { id: 'prophunt-1st-cross-1st-main-khb-road-2BHK-25000', areas: ['Sultan Palya', '1st Cross 1st main KHB road'], kind: 'House', type: '2BHK', rent: 25000, sqft: null, url: `${page}1st%20Cross%201st%20main%20KHB%20road` },
+    ]);
+    assert.deepEqual(c.skipped, { 'no rent or size': 2, 'a lease, not rent': 2, 'not updated lately': 2, 'a room': 2, 'a number for a name': 2, 'posted twice': 3 });
+    assert.doesNotMatch(JSON.stringify(homes), /98450/);
+    assert.deepEqual(propHuntPage('/x', '', TODAY), []);
+});
+
+test('PropHunt: five seconds between reads, and the whole run fits one call', async () => {
+    const source = SOURCES.find((s) => s.key === 'prophunt')!;
+    const asked: string[] = [];
+    const r = await source.collect(async (p) => { asked.push(p); return hunt(huntCard('2 BHK Flat for Rent in Bellandur', 'Salarpuria', '45K', '2 BHK', 'Agent • 18/12/2026')); }, TODAY);
+    assert.equal(r.flats.length, 1);
+    assert.equal(source.pause, 5_000);
+    assert.ok(asked.length * source.pause! < 100_000);
 });

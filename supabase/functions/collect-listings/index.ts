@@ -36,7 +36,7 @@ async function reader(source: Source) {
     let reads = 0;
     const get = async (path: string) => {
         if (!allowedByRobots(robots, path)) throw new Blocked(`robots.txt does not allow ${path.split('?')[0]}`);
-        if (reads++) await new Promise((r) => setTimeout(r, PAUSE_MS));
+        if (reads++) await new Promise((r) => setTimeout(r, source.pause ?? PAUSE_MS));
         const page = await read(source.origin + path);
         if ([401, 403, 429].includes(page.status) || /<title>\s*(?:just a moment|attention required|access denied)/i.test(page.text.slice(0, 5_000))) {
             throw new Blocked(`${path.split('?')[0]} answered ${page.status}`);
@@ -61,7 +61,8 @@ Deno.serve(async (req) => {
     const sb = adminClient();
     const { data: row, error: noRow } = await sb.from('listing_sources').select('enabled').eq('key', source.key).maybeSingle();
     if (noRow) return json({ error: noRow.message }, 500);
-    if (!row?.enabled) return json({ source: source.key, skipped: 'switched off' });
+    // A trial read saves nothing, so it also works before a source is switched on.
+    if (!row || (!row.enabled && !body.dry)) return json({ source: source.key, skipped: 'switched off' });
 
     const note = (patch: Record<string, unknown>) => sb.from('listing_sources').update({ last_run: new Date().toISOString(), ...patch }).eq('key', source.key);
     try {
