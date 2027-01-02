@@ -1,6 +1,6 @@
 /**
  * Sites whose rental lists RentWise reads by itself, and how to read each one.
- * Their terms were checked on 31 Dec 2026 and 1 Jan 2027: none forbids it and none grants it, so
+ * Their terms were checked between 31 Dec 2026 and 3 Jan 2027: none forbids it and none grants it, so
  * only facts are taken (rent, size, area) with a link back. Never photos, text,
  * names or phone numbers. A site that objects or blocks us is switched off in
  * public.listing_sources. The parsing here has no imports beyond flatPost.ts and
@@ -37,6 +37,8 @@ export interface Source {
     key: string;
     name: string;
     origin: string;
+    /** Wait between two reads, when its robots.txt asks for longer than ours. */
+    pause?: number;
     collect: (get: Get, today: Date) => Promise<Collected>;
 }
 
@@ -50,6 +52,7 @@ export const MAX_AGE_DAYS = 45;
 const SPELT: Record<string, string> = {
     HSR: 'HSR Layout', BTM: 'BTM Layout', Mahadevpura: 'Mahadevapura', Hormavu: 'Horamavu', 'Jeevanbhima Nagar': 'Jeevan Bima Nagar',
     Kundanhalli: 'Kundalahalli', Doddakanneli: 'Doddakannelli', Rajankunte: 'Rajanukunte', 'kasturi nagar': 'Kasturi Nagar', KRP: 'KR Puram', 'Kodathi Gate': 'Sarjapur Road',
+    'Sarjapura Road': 'Sarjapur Road', 'SARJAPURA ROAD': 'Sarjapur Road', Sultanpalya: 'Sultan Palya', Horamauv: 'Horamavu',
 };
 const spelt = (area: string) => SPELT[area] ?? area;
 
@@ -285,7 +288,74 @@ const helium: Source = {
     },
 };
 
-export const SOURCES: Source[] = [kots, homeraaga, addressadvisors, housingbangalore, helium];
+// ─── PropHunt: homes that agents, and a few owners, post ────────────────────
+// One page an area shows up to 50 homes with the rent, the day and a line or two
+// of text, so eighteen reads a day cover the city. Its robots.txt asks for five
+// seconds between reads.
+
+const PROPHUNT = 'https://prophunt.ai';
+const PROPHUNT_AREAS = [
+    'whitefield', 'marathahalli', 'bellandur', 'hsr-layout', 'koramangala', 'indiranagar', 'electronic-city', 'hebbal', 'sarjapur-road',
+    'btm-layout', 'jp-nagar', 'jayanagar', 'yelahanka', 'thanisandra', 'banashankari', 'kr-puram', 'cv-raman-nagar', 'banaswadi',
+];
+
+/** Opens the page at the line that names the home. Browsers without this just open the page. */
+const atText = (page: string, text: string) => `${page}#:~:text=${encodeURIComponent(text).replace(/-/g, '%2D')}`;
+
+const CARD = /(?:^|\n)[ \t]*((?:([1-9])(?:\.5)?[ \t]*BHK[ \t]+|Studio[ \t]+)?(Flat|Apartment|Studio|Independent House|House|Villa|Penthouse|Builder Floor) for Rent(?:[ \t]+(?:in|near|at)[ \t]+([^\n]+?))?)[ \t]*\n((?:(?! for Rent\b)[\s\S]){1,600}?)\bBy\s+(Agent|Owner)\s*•\s*(\d{2})\/(\d{2})\/(\d{4})(?=\s*([^\n]*))/g;
+
+export function propHuntPage(path: string, html: string, today: Date, c = count()): Found[] {
+    // The page's own data repeats every home in scripts. Without them there is little left to read.
+    const text = plain(html.replace(/<script[\s\S]*?<\/script>/gi, ''));
+    const homes = new Map<string, Found>();
+    for (const [, heading, bhk, kind, place = '', body, , d, m, y, about] of text.matchAll(CARD)) {
+        if (today.getTime() - Date.UTC(+y, +m - 1, +d) > MAX_AGE_DAYS * DAY) { c.skip('not updated lately'); continue; }
+        const facts = body.replace(/\s+/g, ' ').trim(), all = `${heading} ${facts} ${about}`;
+        if (/rented out/i.test(facts)) { c.skip('let'); continue; }
+        if (/flat\s?mate|\bshar(?:ed|ing)\b|paying guest|\bPG\b|(?:single|private|one) room\b/i.test(all)) { c.skip('a room'); continue; }
+        if (/lease (?:amount|deposit|only)/i.test(about) || (/(?:for|on) lease\b/i.test(about) && !/\brent|per month/i.test(about))) { c.skip('a lease, not rent'); continue; }
+        if (/\bcommercial\b/i.test(facts)) { c.skip('not a home'); continue; }
+        // "residential Prestige Sunnyside Elm 73K 3 BHK Fully Furnished"
+        const [, building = '', amount, unit] = facts.match(/^(?:residential)?\s*(.*?)\s*(?:₹\s*)?\b(\d+(?:\.\d+)?)\s?(K|L)\b/) ?? [];
+        const type = bhk ?? facts.match(/\b([1-9])(?:\.5)?\s*BHK/i)?.[1];
+        const small = !type && /\b1\s*RK\b|\bstudio\b/i.test(all);
+        const near = Math.round(parseFloat(amount ?? '') * (unit === 'L' ? 100_000 : 1_000));
+        if ((!type && !small) || !sane(near || null)) { c.skip('no rent or size'); continue; }
+        // The card rounds the rent. The text often has it in full.
+        const rent = [...about.matchAll(/\d[\d,]{3,}/g)].map(([n]) => parseInt(n.replace(/,/g, ''), 10)).find((n) => Math.abs(n - near) <= near * 0.01) ?? near;
+        const sqft = parseInt((about.match(/(\d[\d,]{2,})\s*(?:sq\.?\s*f(?:ee|oo)?t|square\s+f(?:ee|oo)t|sft)/i)?.[1] ?? '').replace(/,/g, ''), 10) || null;
+        // "... located in Bellandur, Bangalore"
+        const town = about.match(/\b(?:in|at|on|near)\s+([A-Z][\w .]{3,40}?),\s*(?:Bengaluru|Bangalore)\b/)?.[1];
+        const size = small ? '1RK' : `${type}BHK`;
+        const name = building || place;
+        // Nobody's number reaches us through a building's name.
+        if (/\d{8,}/.test(name.replace(/[\s+-]/g, ''))) { c.skip('a number for a name'); continue; }
+        // An agent who posts the same home twice changes the day and the wording, not these.
+        const id = `prophunt-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60)}-${size}-${rent}`;
+        if (homes.has(id)) { c.skip('posted twice'); continue; }
+        homes.set(id, {
+            id, areas: [place, town ?? '', building].filter(Boolean).map(spelt), kind: kindOf(kind), type: size, rent, sqft,
+            url: atText(`${PROPHUNT}${path}`, building || heading),
+        });
+    }
+    return [...homes.values()];
+}
+
+const prophunt: Source = {
+    key: 'prophunt', name: 'PropHunt', origin: PROPHUNT, pause: 5_000,
+    async collect(get, today) {
+        const c = count();
+        const homes = new Map<string, Found>();
+        for (const a of PROPHUNT_AREAS) {
+            const path = `/bangalore/flat-for-rent-in-${a}`;
+            // Neighbouring areas show some of the same homes.
+            for (const f of propHuntPage(path, await get(path), today, c)) if (!homes.has(f.id)) homes.set(f.id, f);
+        }
+        return { flats: [...homes.values()], skipped: c.skipped };
+    },
+};
+
+export const SOURCES: Source[] = [kots, homeraaga, addressadvisors, housingbangalore, helium, prophunt];
 
 /**
  * May a crawler without a name of its own read this path? The longest matching
